@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kopernik Pizza: Recep'in Mesaisi 3D</title>
+    <script type="module" crossorigin src="./assets/index-BZu3aWcY.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DUsWyRMO.css">
+  </head>
+  <body>
+    <div id="game-container"></div>
+
+    <!-- HUD Root (hidden in Photo Mode [P]) -->
+    <div id="hud-root">
+      <!-- Top Left Brand & Status -->
+      <div id="top-left-panel" class="glass-panel">
+        <div class="brand-row">
+          <span class="brand-badge">KOPERNİK PİZZA</span>
+          <span id="time-badge" class="status-pill">☀️ Gündüz</span>
+          <span id="quality-badge" class="status-pill">⚙️ Normal</span>
+          <span id="sound-badge" class="status-pill">🔊 Ses Açık</span>
+        </div>
+        <div id="speedometer-row" class="hidden">
+          <span class="speed-label">HIZ</span>
+          <span id="speed-value">0</span>
+          <span class="speed-unit">km/s</span>
+        </div>
+      </div>
+
+      <!-- Top Right: Earnings, Pizza Count & Active Mission Card -->
+      <div id="top-right-panel">
+        <div id="stats-card" class="glass-panel">
+          <div class="stat-item">
+            <span class="stat-label">TOPLAM KAZANÇ</span>
+            <span id="earnings-value" class="stat-value money">0 ₺</span>
+          </div>
+          <div class="stat-divider"></div>
+          <div class="stat-item">
+            <span class="stat-label">TESLİM EDİLEN</span>
+            <span id="delivered-value" class="stat-value">0 🍕</span>
+          </div>
+        </div>
+
+        <div id="hunger-card" class="glass-panel hunger-card">
+          <div class="hunger-header">
+            <span>🍕 TOKLUK / ENERJİ</span>
+            <span id="hunger-percent">%100</span>
+          </div>
+          <div class="hunger-track">
+            <div id="hunger-fill" class="hunger-fill" style="width: 100%"></div>
+          </div>
+          <div id="buff-label" class="buff-label hidden"></div>
+        </div>
+
+        <div id="mission-card" class="glass-panel mission-card">
+          <div class="mission-accent"></div>
+          <div class="mission-content">
+            <div class="mission-header">
+              <span id="mission-title">GÖREV YOK · TELEFONU AÇ</span>
+              <span id="mission-timer" class="mission-timer hidden">00:00</span>
+            </div>
+            <p id="mission-desc">
+              Yeni sipariş almak için <kbd>1</kbd> tuşuna basıp Kopernik Kurye uygulamasını aç.
+            </p>
+            <div id="mission-meta" class="mission-meta hidden"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Left: Circular Mini-map & District Label -->
+      <div id="bottom-left-panel">
+        <div class="minimap-wrapper">
+          <canvas id="minimap-canvas" width="184" height="184"></canvas>
+          <div class="minimap-north">K</div>
+          <div class="minimap-ring"></div>
+        </div>
+        <div id="district-label" class="glass-panel district-badge">
+          📍 Kopernik Meydanı
+        </div>
+      </div>
+
+      <!-- Bottom Right: Compact Keys Guide (Toggle with H) -->
+      <div id="controls-panel" class="glass-panel">
+        <div class="controls-header">
+          <span>TUŞLAR</span>
+          <span class="controls-hint">[H] Gizle</span>
+        </div>
+        <div class="controls-grid">
+          <div><kbd>WASD</kbd> Yürü / Sür</div>
+          <div><kbd>Shift</kbd> Koş</div>
+          <div><kbd>Space</kbd> Zıpla / Drift</div>
+          <div><kbd>F</kbd> Motora Bin / İn</div>
+          <div><kbd>E</kbd> Motor Kornası</div>
+          <div><kbd>1</kbd> Telefon (Sipariş)</div>
+          <div><kbd>M</kbd> Şehir Haritası</div>
+          <div><kbd>N</kbd> Gece / Gündüz</div>
+          <div><kbd>G</kbd> Grafik Kalitesi</div>
+          <div><kbd>K</kbd> Sesi Aç / Kapat</div>
+          <div><kbd>P</kbd> Fotoğraf Modu</div>
+          <div><kbd>Fare</kbd> Kamera Döndür</div>
+        </div>
+      </div>
+
+      <!-- Center Toast Notification -->
+      <div id="toast-container"></div>
+
+      <!-- Crosshair / Interaction Prompt -->
+      <div id="interaction-prompt" class="glass-panel hidden"></div>
+
+      <!-- Smartphone UI (Toggle with 1) -->
+      <div id="phone-overlay" class="phone-overlay closed">
+        <div class="phone-frame">
+          <div class="phone-notch"></div>
+          <div class="phone-screen">
+            <div class="phone-statusbar">
+              <span>KopernikCell 5G</span>
+              <span id="phone-clock">19:30</span>
+            </div>
+            <div class="phone-app-header">
+              <div class="phone-logo-circle">🍕</div>
+              <div>
+                <div class="phone-app-title">Kopernik Kurye</div>
+                <div class="phone-app-subtitle">Sıcak Teslimat · Sıfır Mazeret</div>
+              </div>
+              <button id="phone-close-btn" class="phone-close" title="Kapat (1)">✕</button>
+            </div>
+            <div class="phone-tabs">
+              <button id="tab-orders-btn" class="phone-tab active">📦 Siparişler</button>
+              <button id="tab-self-btn" class="phone-tab">🍕 Kendime Pizza</button>
+            </div>
+            <div id="phone-orders-list" class="phone-orders-list"></div>
+            <div id="phone-self-list" class="phone-orders-list hidden"></div>
+          </div>
+          <div class="phone-homebar"></div>
+        </div>
+      </div>
+
+      <!-- Fullscreen Interactive City Map (Toggle with M) -->
+      <div id="bigmap-overlay" class="bigmap-overlay hidden">
+        <div class="bigmap-modal glass-panel">
+          <div class="bigmap-header">
+            <div>
+              <h2>🗺️ Kopernik Mahallesi — Şehir Haritası</h2>
+              <p>Haritada herhangi bir sokağa veya binaya tıklayarak özel GPS pini bırakabilirsin.</p>
+            </div>
+            <div class="bigmap-actions">
+              <button id="clear-pin-btn" class="btn-secondary">Pini Temizle</button>
+              <button id="close-bigmap-btn" class="btn-primary">Kapat [M]</button>
+            </div>
+          </div>
+          <div class="bigmap-canvas-wrap">
+            <canvas id="bigmap-canvas" width="720" height="520"></canvas>
+          </div>
+          <div class="bigmap-legend">
+            <span><i class="dot dot-player"></i> Recep</span>
+            <span><i class="dot dot-scooter"></i> Motor</span>
+            <span><i class="dot dot-shop"></i> Kopernik Pizza</span>
+            <span><i class="dot dot-target"></i> Aktif Teslimat</span>
+            <span><i class="dot dot-pin"></i> Özel GPS Pini</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Photo Mode Subtle Indicator -->
+    <div id="photo-mode-badge" class="hidden">📷 Fotoğraf Modu — Çıkmak için [P]</div>
+
+  </body>
+</html>
