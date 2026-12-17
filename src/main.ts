@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { CityBuilder } from './world/CityBuilder';
 import { RecepCharacter } from './entities/RecepCharacter';
 import { KopernikScooter } from './entities/KopernikScooter';
-import { MissionSystem } from './systems/MissionSystem';
+import { MissionSystem, PizzaOrder } from './systems/MissionSystem';
+import { ChaseAndRaceSystem } from './systems/ChaseAndRaceSystem';
 import { HUDManager, SelfPizzaMenuItem } from './ui/HUDManager';
 import { SoundEngine } from './audio/SoundEngine';
 
@@ -29,7 +30,9 @@ class Game {
   private scooter = new KopernikScooter(-8, -8);
   private sound = new SoundEngine();
   private missions: MissionSystem;
+  private events: ChaseAndRaceSystem;
   private hud: HUDManager;
+  private radarCooldown = 0;
 
   // Navigation 3D floating arrow & custom pin beacon
   private navArrowGroup = new THREE.Group();
@@ -40,8 +43,10 @@ class Game {
   private camYaw = Math.PI;
   private camPitch = 0.34;
   private camLookAt = new THREE.Vector3();
-  private isDraggingMouse = false;
+  private isGameStarted = false;
   private cinematicTimer = 0;
+  private cameraShakeTimer = 0;
+  private cameraShakeIntensity = 0;
 
   // Hunger, Eating & Buffs
   private fullness = 100;
@@ -77,21 +82,63 @@ class Game {
         this.sound.playPickup();
         this.triggerCinematic(2.0);
       },
-      onComplete: () => {
+      onComplete: (completedOrder: PizzaOrder) => {
         this.sound.playMissionComplete();
         this.triggerCinematic(2.0);
         this.recep.shrinkBelly(0.06);
+        if (completedOrder.spot.id === 'spot-kiraathane') {
+          this.sound.playStadiumCheer();
+          this.events.spawnDerbyConfetti(
+            new THREE.Vector3(completedOrder.spot.x, 1.5, completedOrder.spot.z)
+          );
+          this.hud.showToast('⚽ GOOOL! Kıraathane taraftarları coştu! Tezahüratlar yükseliyor!', true);
+        }
+      },
+      onCaughtWithEmptyBox: (caughtOrder: PizzaOrder) => {
+        this.handleCaughtWithEmptyBox(caughtOrder);
       },
       onOrdersUpdated: () => {
         if (this.hud) this.hud.renderPhoneOrders();
       },
     });
 
+    this.events = new ChaseAndRaceSystem(
+      this.scene,
+      this.city,
+      this.sound,
+      (msg, success) => this.hud.showToast(msg, success),
+      (won) => {
+        if (won) {
+          this.missions.earnings += 350;
+          this.sound.playMissionComplete();
+          this.hud.showToast("🏆 SİNAN'I GEÇTİN! Sokak yarışı ödülü: +350 ₺!", true);
+        } else {
+          this.hud.showToast('🚕 Sinan yarışı kazandı! Bir dahaki sefere daha hızlı bas.');
+        }
+      }
+    );
+
     this.hud = new HUDManager(
       this.city,
       this.missions,
       () => this.sound.playPhoneChime(),
-      (item) => this.handleBuySelfPizza(item)
+      (item) => this.handleBuySelfPizza(item),
+      () => this.handleEatCustomerPizza(),
+      () => {
+        this.isGameStarted = true;
+        this.sound.unlock();
+        this.requestGamePointerLock();
+        this.hud.showToast("Kopernik Pizza'ya hoş geldin Recep! [1] ile sipariş al, [F] ile motora bin.");
+      },
+      (viaUserClick) => {
+        if (!this.isGameStarted || this.hud.isPhoneOpen || this.hud.isBigMapOpen) return;
+        if (viaUserClick) {
+          this.requestGamePointerLock();
+        } else {
+          this.requestGamePointerLock();
+          this.updatePointerLockHint();
+        }
+      }
     );
 
     this.buildNavArrow();
@@ -100,7 +147,6 @@ class Game {
     this.applyQuality();
     this.applyDayNight();
 
-    this.hud.showToast("Kopernik Pizza'ya hoş geldin Recep! [1] ile sipariş al, [F] ile motora bin.");
     this.animate();
   }
 
@@ -175,6 +221,29 @@ class Game {
     this.scene.add(this.customPinBeacon);
   }
 
+  private requestGamePointerLock(): void {
+    const canvas = this.renderer.domElement;
+    if (document.pointerLockElement === canvas) return;
+    try {
+      const res = canvas.requestPointerLock() as unknown as Promise<void> | undefined;
+      if (res && typeof res.catch === 'function') {
+        res.catch(() => this.updatePointerLockHint());
+      }
+    } catch {
+      this.updatePointerLockHint();
+    }
+  }
+
+  private updatePointerLockHint(): void {
+    const locked = document.pointerLockElement === this.renderer.domElement;
+    const show =
+      this.isGameStarted &&
+      !locked &&
+      !this.hud.isPhoneOpen &&
+      !this.hud.isBigMapOpen;
+    this.hud.setPointerLockHint(show);
+  }
+
   private triggerCinematic(duration: number): void {
     this.cinematicTimer = duration;
   }
@@ -187,6 +256,7 @@ class Game {
     });
 
     window.addEventListener('keydown', (e) => {
+      if (!this.isGameStarted) return;
       this.sound.unlock();
       const code = e.code;
 
@@ -226,10 +296,19 @@ class Game {
         this.toggleScooterMount();
         return;
       }
+      if (code === 'KeyX') {
+        this.handleEatCustomerPizza();
+        return;
+      }
       if (code === 'KeyE') {
         if (this.recep.isRiding) {
-          this.sound.playHorn();
-          this.hornPulseTimer = 0.4;
+          const distSinan = this.scooter.group.position.distanceTo(this.city.sinanTaxiPosition);
+          if (distSinan < 8.5 && !this.events.isRaceActive && !this.events.isChaosActive) {
+            this.events.startStreetRace();
+          } else {
+            this.sound.playHorn();
+            this.hornPulseTimer = 0.4;
+          }
         } else {
           const distEat = Math.hypot(
             this.recep.group.position.x - this.city.eatPosition.x,
@@ -253,23 +332,28 @@ class Game {
       this.keys.delete(e.code);
     });
 
-    // Camera orbit via pointer lock or mouse drag
+    // Direct Pointer Lock camera control
     const canvas = this.renderer.domElement;
     canvas.addEventListener('mousedown', (e) => {
       this.sound.unlock();
-      if (e.button === 0 && !this.hud.isBigMapOpen && !this.hud.isPhoneOpen) {
-        this.isDraggingMouse = true;
+      if (
+        e.button === 0 &&
+        this.isGameStarted &&
+        !this.hud.isBigMapOpen &&
+        !this.hud.isPhoneOpen &&
+        document.pointerLockElement !== canvas
+      ) {
+        this.requestGamePointerLock();
       }
     });
-    window.addEventListener('mouseup', () => {
-      this.isDraggingMouse = false;
-    });
+    document.addEventListener('pointerlockchange', () => this.updatePointerLockHint());
+    document.addEventListener('pointerlockerror', () => this.updatePointerLockHint());
     window.addEventListener('mousemove', (e) => {
-      if (this.hud.isBigMapOpen) return;
-      if (document.pointerLockElement === canvas || this.isDraggingMouse) {
-        this.camYaw -= e.movementX * 0.0045;
+      if (!this.isGameStarted || this.hud.isBigMapOpen || this.hud.isPhoneOpen) return;
+      if (document.pointerLockElement === canvas) {
+        this.camYaw -= e.movementX * 0.0038;
         this.camPitch = THREE.MathUtils.clamp(
-          this.camPitch + e.movementY * 0.0035,
+          this.camPitch + e.movementY * 0.003,
           0.08,
           1.15
         );
@@ -375,12 +459,60 @@ class Game {
       this.toggleScooterMount();
     }
 
-    this.hud.togglePhone(false);
+    this.hud.togglePhone(false, true);
     this.savedCamYaw = this.camYaw;
     this.savedCamPitch = this.camPitch;
     this.eatingCamTimer = 3.0;
     this.recep.startEating();
     this.hud.showToast(`${item.name} afiyetle yeniyor!`, true);
+  }
+
+  private handleEatCustomerPizza(): void {
+    if (this.recep.isEating || this.recep.isKnockedDown) return;
+    if (this.missions.stage !== 'deliver' || !this.missions.activeOrder) {
+      this.hud.showToast('Önce dükkândan sıcak pizzayı al, teslimata giderken yiyebilirsin!');
+      return;
+    }
+    if (this.missions.activeOrder.isPizzaEaten) {
+      this.hud.showToast('Pizzayı zaten yedin! Boş kutuyu adrese götür.');
+      return;
+    }
+
+    const eaten = this.missions.eatActiveOrderPizza();
+    if (!eaten) return;
+
+    this.fullness = 100;
+    this.lowHungerWarned = false;
+
+    if (this.recep.isRiding) {
+      this.toggleScooterMount();
+    }
+
+    this.hud.togglePhone(false, true);
+    this.savedCamYaw = this.camYaw;
+    this.savedCamPitch = this.camPitch;
+    this.eatingCamTimer = 3.0;
+    this.recep.addBelly(0.18);
+    this.recep.startEating();
+  }
+
+  private handleCaughtWithEmptyBox(caughtOrder: PizzaOrder): void {
+    if (this.recep.isRiding) {
+      this.toggleScooterMount();
+    }
+    this.recep.startBeatdownReaction();
+    this.events.startBeatdownSequence(
+      caughtOrder,
+      this.recep.group,
+      () => {
+        this.cameraShakeTimer = 0.18;
+        this.cameraShakeIntensity = 0.28;
+      },
+      () => {
+        this.fullness = Math.max(0, this.fullness - 35);
+        this.hud.showToast('😵 Sağlam dayak yedin! Tokluk / Enerji -%35 düştü.');
+      }
+    );
   }
 
   private updateHungerAndBuffs(dt: number, isSprintingOnFoot: boolean): void {
@@ -433,6 +565,14 @@ class Game {
       return;
     }
 
+    if (this.recep.isKnockedDown) {
+      this.sound.updateEngine(false, 0);
+      this.sound.updateFootsteps(dt, false, false);
+      this.recep.updateAnimation(dt, 0, false);
+      this.hud.setInteractionPrompt(null);
+      return;
+    }
+
     if (this.recep.isRiding) {
       const throttle = uiBlocking
         ? 0
@@ -449,7 +589,12 @@ class Game {
       this.recep.updateAnimation(dt, 0, false);
       this.sound.updateEngine(true, this.scooter.speed);
       this.sound.updateFootsteps(dt, false, false);
-      this.hud.setInteractionPrompt(null);
+      const distSinan = this.scooter.group.position.distanceTo(this.city.sinanTaxiPosition);
+      if (distSinan < 8.5 && !this.events.isRaceActive && !this.events.isChaosActive) {
+        this.hud.setInteractionPrompt('[E] Korna Çal ve Taksiciyle Yarışa Gir');
+      } else {
+        this.hud.setInteractionPrompt(null);
+      }
       this.updateHungerAndBuffs(dt, false);
       return;
     }
@@ -558,7 +703,21 @@ class Game {
     }
   }
 
-  private updateCamera(dt: number, activePos: THREE.Vector3): void {
+  private updateCamera(dt: number, activePos: THREE.Vector3, elapsed: number): void {
+    if (!this.isGameStarted) {
+      // Slow cinematic orbit over Kopernik Pizza plaza & city
+      const orbitAngle = elapsed * 0.14;
+      const orbitRadius = 32;
+      const center = new THREE.Vector3(-18, 2.5, -18);
+      this.camera.position.set(
+        center.x + Math.cos(orbitAngle) * orbitRadius,
+        14 + Math.sin(elapsed * 0.25) * 2.0,
+        center.z + Math.sin(orbitAngle) * orbitRadius
+      );
+      this.camera.lookAt(center);
+      return;
+    }
+
     let dist = this.recep.isRiding ? 7.6 : 5.8;
     let yaw = this.camYaw;
     let pitch = this.camPitch;
@@ -600,6 +759,15 @@ class Game {
     this.camera.position.lerp(desiredPos, 1 - Math.exp(-8 * dt));
 
     const desiredLook = new THREE.Vector3(activePos.x, activePos.y + 1.5, activePos.z);
+    if (this.cameraShakeTimer > 0) {
+      this.cameraShakeTimer = Math.max(0, this.cameraShakeTimer - dt);
+      const sx = (Math.random() - 0.5) * this.cameraShakeIntensity;
+      const sy = (Math.random() - 0.5) * this.cameraShakeIntensity;
+      const sz = (Math.random() - 0.5) * this.cameraShakeIntensity;
+      this.camera.position.x += sx;
+      this.camera.position.y += sy;
+      this.camera.position.z += sz;
+    }
     this.camLookAt.lerp(desiredLook, 1 - Math.exp(-10 * dt));
     this.camera.lookAt(this.camLookAt);
   }
@@ -609,7 +777,9 @@ class Game {
     const dt = Math.min(0.05, this.clock.getDelta());
     const elapsed = this.clock.elapsedTime;
 
-    this.updatePlayer(dt);
+    if (this.isGameStarted) {
+      this.updatePlayer(dt);
+    }
 
     const activePos = this.recep.isRiding
       ? this.scooter.group.position
@@ -627,8 +797,33 @@ class Game {
       this.hornPulseTimer > 0
     );
     this.missions.update(dt, elapsed, activePos);
+    this.events.update(dt, elapsed, activePos);
+    this.hud.setChaosState(this.events.isChaosActive, this.events.chaosTimeLeft);
+    this.hud.setRaceHud(
+      this.events.isRaceActive,
+      this.events.playerRaceCp,
+      this.events.totalCheckpoints
+    );
+
+    // Speed Radar Checkpoint Check (> 75 km/h)
+    this.radarCooldown = Math.max(0, this.radarCooldown - dt);
+    if (this.recep.isRiding && this.radarCooldown <= 0) {
+      const speedKmh = Math.abs(this.scooter.speed) * 3.2;
+      if (
+        Math.abs(activePos.x - this.city.radarPosition.x) < 9 &&
+        Math.abs(activePos.z - this.city.radarPosition.z) < 8 &&
+        speedKmh > 75
+      ) {
+        this.radarCooldown = 6.0;
+        this.hud.triggerRadarFlash();
+        this.sound.playRadarFlash();
+        this.missions.earnings = Math.max(0, this.missions.earnings - 75);
+        this.hud.showToast('📸 HIZ RADARI! 75 km/s aşıldı: -75 ₺ Hız Cezası!');
+      }
+    }
+
     this.updateNavigation(elapsed, activePos);
-    this.updateCamera(dt, activePos);
+    this.updateCamera(dt, activePos, elapsed);
 
     // Keep sun shadow frustum centered around player across the 800x800 world
     this.sunLight.position.set(activePos.x + 55, 95, activePos.z + 45);

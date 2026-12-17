@@ -26,7 +26,9 @@ export class RecepCharacter {
   public isGrounded = true;
   public isRiding = false;
   public isEating = false;
+  public isKnockedDown = false;
 
+  private knockdownTimer = 0;
   private eatTimer = 0;
   private eatBiteAccum = 0;
   private bellyScale = 1.0;
@@ -372,6 +374,11 @@ export class RecepCharacter {
     this.pizzaSliceGroup.visible = true;
   }
 
+  public startBeatdownReaction(): void {
+    this.isKnockedDown = true;
+    this.knockdownTimer = 0;
+  }
+
   public addBelly(amount: number): void {
     this.targetBellyScale = Math.min(1.48, this.targetBellyScale + amount);
   }
@@ -479,6 +486,51 @@ export class RecepCharacter {
         this.headGroup.rotation.x = 0;
         this.rightArmPivot.rotation.z = 0;
         if (onEatDone) onEatDone();
+      }
+      return;
+    }
+
+    if (this.isKnockedDown) {
+      this.knockdownTimer += dt;
+      const t = this.knockdownTimer;
+      if (t < 1.5) {
+        // Stagger backward from slaps/punches
+        const recoil = Math.sin(t * 16) * 0.18;
+        this.bodyPivot.rotation.x = -0.18 + recoil;
+        this.bodyPivot.rotation.z = Math.cos(t * 11) * 0.12;
+        this.bodyPivot.position.y = 0;
+        this.leftArmPivot.rotation.x = -1.2;
+        this.rightArmPivot.rotation.x = -1.2;
+        this.leftArmPivot.rotation.z = -0.4;
+        this.rightArmPivot.rotation.z = 0.4;
+        this.headGroup.rotation.y = Math.sin(t * 14) * 0.35;
+      } else if (t < 3.0) {
+        // Tip 90 degrees onto asphalt (back-down) & lie dazed for 1.5s
+        const fallProgress = Math.min(1, (t - 1.5) / 0.35);
+        this.bodyPivot.rotation.x = THREE.MathUtils.lerp(-0.2, -Math.PI / 2, fallProgress);
+        this.bodyPivot.rotation.z = THREE.MathUtils.lerp(0, 0.18, fallProgress);
+        this.bodyPivot.position.y = THREE.MathUtils.lerp(0, 0.32, fallProgress);
+        this.leftArmPivot.rotation.x = -0.3;
+        this.rightArmPivot.rotation.x = -0.3;
+        this.leftArmPivot.rotation.z = -0.7;
+        this.rightArmPivot.rotation.z = 0.7;
+        this.headGroup.rotation.y = Math.sin(t * 4) * 0.12;
+      } else if (t < 3.6) {
+        // Get back up
+        const upProgress = Math.min(1, (t - 3.0) / 0.6);
+        this.bodyPivot.rotation.x = THREE.MathUtils.lerp(-Math.PI / 2, 0, upProgress);
+        this.bodyPivot.rotation.z = THREE.MathUtils.lerp(0.18, 0, upProgress);
+        this.bodyPivot.position.y = THREE.MathUtils.lerp(0.32, 0, upProgress);
+        this.leftArmPivot.rotation.set(0, 0, 0);
+        this.rightArmPivot.rotation.set(0, 0, 0);
+        this.headGroup.rotation.y = 0;
+      } else {
+        this.bodyPivot.rotation.set(0, 0, 0);
+        this.bodyPivot.position.y = 0;
+        this.leftArmPivot.rotation.set(0, 0, 0);
+        this.rightArmPivot.rotation.set(0, 0, 0);
+        this.headGroup.rotation.y = 0;
+        this.isKnockedDown = false;
       }
       return;
     }

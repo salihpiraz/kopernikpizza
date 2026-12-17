@@ -60,6 +60,10 @@ export class CityBuilder {
   public readonly shopPosition = new THREE.Vector3(-26, 0, -26);
   public readonly pickupPosition = new THREE.Vector3(-18, 0, -10);
   public readonly eatPosition = new THREE.Vector3(-27.5, 0, -24.5);
+  public readonly akasyaPosition = new THREE.Vector3(142, 0, 22);
+  public readonly sinanTaxiPosition = new THREE.Vector3(132, 0, 12);
+  public readonly kiraathanePosition = new THREE.Vector3(95, 0, 68);
+  public readonly radarPosition = new THREE.Vector3(0, 0, 62);
   public readonly palacePosition: THREE.Vector3;
 
   private landmarks: CityLandmarks;
@@ -74,6 +78,8 @@ export class CityBuilder {
   private eatRingGroup = new THREE.Group();
   private eatRingMesh!: THREE.Mesh;
   private trafficVehicles: TrafficVehicle[] = [];
+  private tespihHands: THREE.Object3D[] = [];
+  private radarBeacons: { red: THREE.MeshStandardMaterial; blue: THREE.MeshStandardMaterial } | null = null;
 
   constructor(scene: THREE.Scene) {
     this.buildGroundAndRoads();
@@ -98,6 +104,9 @@ export class CityBuilder {
     this.group.add(this.landmarks.group);
 
     this.buildDenseInfillAndParks();
+    this.buildAkasyaDuragi();
+    this.buildMahalleKiraathanesi();
+    this.buildSpeedRadarCheckpoint();
     this.buildConstructionSites();
     this.buildProceduralCityInfill();
 
@@ -1129,7 +1138,7 @@ export class CityBuilder {
     }
   }
 
-  private createDetailedVehicle(
+  public createDetailedVehicle(
     type: VehicleType,
     customColor?: number
   ): { group: THREE.Group; wheels: THREE.Object3D[] } {
@@ -1392,7 +1401,6 @@ export class CityBuilder {
       { x: -95, z: -26, label: 'MARKET', color: 0xfef3c7, accent: 0x16a34a },
       { x: 95, z: -26, label: 'BERBER', color: 0xe2e8f0, accent: 0x2563eb },
       { x: -95, z: 32, label: 'FIRIN', color: 0xfde68a, accent: 0xd97706 },
-      { x: 95, z: 68, label: 'KIRAATHANE', color: 0xf3e5ab, accent: 0x9a3412 },
       { x: -165, z: 24, label: 'BÜFE', color: 0xdbeafe, accent: 0xea580c },
     ];
 
@@ -1625,7 +1633,404 @@ export class CityBuilder {
         color: '#facc15',
         name: 'İnşaat Alanı',
       });
+
+      if (sx === -175 && sz === -175) {
+        this.deliverySpots.push({
+          id: 'spot-construction',
+          buildingName: 'İnşaat Alanı (Kule Vinç)',
+          district: 'Kuzey Batı Şantiye',
+          x: sx,
+          z: sz + 15,
+        });
+      }
     }
+  }
+
+  private buildAkasyaDuragi(): void {
+    const ax = this.akasyaPosition.x;
+    const az = this.akasyaPosition.z;
+    const durak = new THREE.Group();
+    durak.position.set(ax, 0, az);
+
+    // Concrete platform
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(16, 0.22, 13),
+      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.85 })
+    );
+    base.position.y = 0.11;
+    base.receiveShadow = true;
+    durak.add(base);
+
+    // Blue-white prefab/wooden cabin
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.75 });
+    const blueTrimMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.5 });
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.8 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.15, metalness: 0.2 });
+
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(8.5, 3.4, 5.2), wallMat);
+    cabin.position.set(0, 1.9, 1.8);
+    cabin.castShadow = true;
+    cabin.receiveShadow = true;
+    durak.add(cabin);
+
+    // Blue stripe & pitched roof
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(8.62, 0.85, 5.32), blueTrimMat);
+    stripe.position.set(0, 0.75, 1.8);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.45, 6.2), blueTrimMat);
+    roof.position.set(0, 3.8, 1.8);
+    roof.castShadow = true;
+    durak.add(stripe, roof);
+
+    // Front windows & door
+    const win = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.4, 0.14), glassMat);
+    win.position.set(-1.1, 2.2, -0.82);
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.4, 0.14), woodMat);
+    door.position.set(2.4, 1.4, -0.82);
+    durak.add(win, door);
+
+    // Lit "AKASYA DURAĞI" roof sign
+    const signCanvas = document.createElement('canvas');
+    signCanvas.width = 512;
+    signCanvas.height = 128;
+    const sctx = signCanvas.getContext('2d')!;
+    sctx.fillStyle = '#0284c7';
+    sctx.fillRect(0, 0, 512, 128);
+    sctx.strokeStyle = '#facc15';
+    sctx.lineWidth = 8;
+    sctx.strokeRect(6, 6, 500, 116);
+    sctx.fillStyle = '#facc15';
+    sctx.font = '900 44px Segoe UI, sans-serif';
+    sctx.textAlign = 'center';
+    sctx.fillText('AKASYA DURAĞI', 256, 72);
+    sctx.fillStyle = '#ffffff';
+    sctx.font = 'bold 20px Segoe UI, sans-serif';
+    sctx.fillText('7/24 TAKSİ · ÇAY & SOHBET', 256, 106);
+
+    const signTex = new THREE.CanvasTexture(signCanvas);
+    signTex.colorSpace = THREE.SRGBColorSpace;
+    const signBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(7.2, 1.6, 0.35),
+      new THREE.MeshStandardMaterial({
+        map: signTex,
+        emissive: 0xfacc15,
+        emissiveMap: signTex,
+        emissiveIntensity: 0.45,
+      })
+    );
+    signBoard.position.set(0, 4.85, -0.4);
+    durak.add(signBoard);
+
+    // Wooden tea table, stools, and tulip-shaped tea glasses (ince belli)
+    const table = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.1, 16), woodMat);
+    table.position.set(-2.2, 0.92, -3.2);
+    const tableLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.25, 0.72, 10), woodMat);
+    tableLeg.position.set(-2.2, 0.54, -3.2);
+    durak.add(table, tableLeg);
+
+    const teaGlassMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.2, transparent: true, opacity: 0.88 });
+    const saucerMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
+    [
+      [-2.5, -3.0],
+      [-1.9, -3.4],
+      [-2.1, -2.85],
+    ].forEach(([gx, gz]) => {
+      const saucer = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.09, 0.03, 10), saucerMat);
+      saucer.position.set(gx, 0.99, gz);
+      const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.045, 0.16, 10), teaGlassMat);
+      glass.position.set(gx, 1.08, gz);
+      durak.add(saucer, glass);
+    });
+
+    // Stools around tea table
+    [
+      [-3.3, -3.2],
+      [-1.1, -3.2],
+      [-2.2, -4.3],
+    ].forEach(([sx, sz]) => {
+      const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.48, 10), woodMat);
+      stool.position.set(sx, 0.44, sz);
+      durak.add(stool);
+    });
+
+    // Durak Başkanı NPC (Nuri Baba style: vest, mustache, kind fatherly look)
+    const nuri = this.createDurakNPC(0x334155, true, false);
+    nuri.position.set(0.2, 0.22, -2.8);
+    nuri.rotation.y = Math.PI;
+    durak.add(nuri);
+
+    // 2 Driver NPCs swinging tespih
+    const driver1 = this.createDurakNPC(0x1e40af, false, true);
+    driver1.position.set(-4.2, 0.22, -2.5);
+    driver1.rotation.y = Math.PI * 0.85;
+    durak.add(driver1);
+
+    const driver2 = this.createDurakNPC(0x475569, false, true);
+    driver2.position.set(3.2, 0.22, -2.7);
+    driver2.rotation.y = -Math.PI * 0.8;
+    durak.add(driver2);
+
+    this.group.add(durak);
+    this.addCollider(ax, az + 1.8, 8.6, 5.4);
+    this.buildings.push({
+      x: ax,
+      z: az,
+      width: 14,
+      depth: 10,
+      height: 5,
+      color: '#facc15',
+      name: 'Akasya Durağı',
+    });
+
+    // 3 parked classic yellow taxis in front (including lead taxi at sinanTaxiPosition)
+    const taxiPositions: Array<[number, number, number]> = [
+      [this.sinanTaxiPosition.x, this.sinanTaxiPosition.z, -Math.PI / 2],
+      [ax - 2, az - 8.5, -Math.PI / 2],
+      [ax + 5, az - 8.5, -Math.PI / 2],
+    ];
+    for (const [tx, tz, tyaw] of taxiPositions) {
+      const { group: taxi } = this.createDetailedVehicle('taxi');
+      taxi.position.set(tx, 0, tz);
+      taxi.rotation.y = tyaw;
+      this.group.add(taxi);
+      this.addCollider(tx, tz, 4.4, 2.2);
+    }
+
+    this.deliverySpots.push({
+      id: 'spot-akasya',
+      buildingName: 'Akasya Durağı',
+      district: 'Doğu Çarşısı',
+      x: ax - 6,
+      z: az - 10,
+    });
+  }
+
+  private createDurakNPC(vestColor: number, isBoss: boolean, hasTespih: boolean): THREE.Group {
+    const npc = new THREE.Group();
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xe6b89c, roughness: 0.7 });
+    const vestMat = new THREE.MeshStandardMaterial({ color: vestColor, roughness: 0.75 });
+    const shirtMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.7 });
+    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: isBoss ? 0xcbd5e1 : 0x1f2937, roughness: 0.85 });
+
+    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.75, 0.22), pantsMat);
+    legL.position.set(-0.14, 0.375, 0);
+    const legR = legL.clone();
+    legR.position.set(0.14, 0.375, 0);
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.68, 0.32), vestMat);
+    torso.position.y = 1.08;
+    const collar = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.33), shirtMat);
+    collar.position.y = 1.38;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 12, 10), skinMat);
+    head.position.y = 1.62;
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
+    hair.position.y = 1.64;
+
+    // Mustache
+    const mustache = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.045, 0.06), hairMat);
+    mustache.position.set(0, 1.56, 0.2);
+
+    // Arms
+    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.56, 0.16), shirtMat);
+    armL.position.set(-0.36, 1.06, 0);
+    const handPivot = new THREE.Group();
+    handPivot.position.set(0.36, 1.25, 0);
+    const armR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.52, 0.16), shirtMat);
+    armR.position.set(0, -0.22, 0);
+    handPivot.add(armR);
+
+    if (hasTespih) {
+      const beadMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3 });
+      const tespih = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.022, 6, 12), beadMat);
+      tespih.position.set(0, -0.52, 0.08);
+      handPivot.add(tespih);
+      this.tespihHands.push(handPivot);
+    }
+
+    npc.add(legL, legR, torso, collar, head, hair, mustache, armL, handPivot);
+    return npc;
+  }
+
+  private buildMahalleKiraathanesi(): void {
+    const kx = this.kiraathanePosition.x;
+    const kz = this.kiraathanePosition.z;
+    const g = new THREE.Group();
+    g.position.set(kx, 0, kz);
+
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.8 });
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.75 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0.72 });
+    const awningMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.6 });
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(15, 6.2, 12), wallMat);
+    body.position.y = 3.1;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    g.add(body);
+
+    // Glass storefront
+    const storefront = new THREE.Mesh(new THREE.BoxGeometry(11.5, 3.0, 0.18), glassMat);
+    storefront.position.set(0, 1.7, 6.02);
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(13.5, 0.4, 2.8), awningMat);
+    awning.position.set(0, 3.45, 7.1);
+    awning.rotation.x = 0.18;
+    g.add(storefront, awning);
+
+    // Sign
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 96;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#450a0a';
+    ctx.fillRect(0, 0, 512, 96);
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(4, 4, 504, 88);
+    ctx.fillStyle = '#facc15';
+    ctx.font = '900 32px Segoe UI, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('MAHALLE KIRAATHANESİ', 256, 52);
+    ctx.fillStyle = '#fde68a';
+    ctx.font = 'bold 18px Segoe UI, sans-serif';
+    ctx.fillText('DERBİ MAÇ YAYINI · OKEY & ÇAY', 256, 80);
+
+    const signTex = new THREE.CanvasTexture(c);
+    signTex.colorSpace = THREE.SRGBColorSpace;
+    const sign = new THREE.Mesh(
+      new THREE.BoxGeometry(10.5, 1.7, 0.3),
+      new THREE.MeshStandardMaterial({ map: signTex, emissive: 0xfacc15, emissiveMap: signTex, emissiveIntensity: 0.35 })
+    );
+    sign.position.set(0, 4.7, 6.12);
+    g.add(sign);
+
+    // Wall-mounted Match TV outside under awning
+    const tvFrame = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.7, 0.15), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
+    tvFrame.position.set(0, 2.55, 6.18);
+    const tvScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.5, 1.4),
+      new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 0.9 })
+    );
+    tvScreen.position.set(0, 2.55, 6.27);
+    g.add(tvFrame, tvScreen);
+
+    // 2 Okey Tables with green felt & chairs & fan NPCs
+    const feltMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.85 });
+    const fanColors = [0xdc2626, 0xfacc15, 0x1d4ed8, 0xf8fafc];
+    [-3.6, 3.6].forEach((tx, tIdx) => {
+      const tableTop = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.14, 2.1), woodMat);
+      tableTop.position.set(tx, 0.82, 8.2);
+      const felt = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.04, 1.75), feltMat);
+      felt.position.set(tx, 0.91, 8.2);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 0.78, 8), woodMat);
+      leg.position.set(tx, 0.4, 8.2);
+      g.add(tableTop, felt, leg);
+
+      // Chairs & watching fan NPCs
+      [-1.35, 1.35].forEach((ox, cIdx) => {
+        const fan = this.createDurakNPC(fanColors[(tIdx * 2 + cIdx) % fanColors.length], false, false);
+        fan.position.set(tx + ox, 0, 8.2);
+        fan.rotation.y = ox < 0 ? Math.PI * 0.65 : -Math.PI * 0.65;
+        g.add(fan);
+      });
+    });
+
+    this.group.add(g);
+    this.addCollider(kx, kz, 15, 12);
+    this.buildings.push({
+      x: kx,
+      z: kz,
+      width: 15,
+      depth: 12,
+      height: 6.2,
+      color: '#9a3412',
+      name: 'Mahalle Kıraathanesi',
+    });
+
+    this.deliverySpots.push({
+      id: 'spot-kiraathane',
+      buildingName: 'Mahalle Kıraathanesi',
+      district: 'Çarşı İçi',
+      x: kx,
+      z: kz + 11.5,
+    });
+  }
+
+  private buildSpeedRadarCheckpoint(): void {
+    const rx = this.radarPosition.x;
+    const rz = this.radarPosition.z;
+    const g = new THREE.Group();
+    g.position.set(rx, 0, rz);
+
+    // Orange traffic cones along right edge of boulevard (x=7.5)
+    const coneMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.55 });
+    const whiteBandMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.2 });
+    for (let cz = -6; cz <= 6; cz += 3) {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.75, 10), coneMat);
+      cone.position.set(7.5, 0.375, cz);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.19, 0.18, 10), whiteBandMat);
+      band.position.set(7.5, 0.42, cz);
+      g.add(cone, band);
+    }
+
+    // 3-legged tripod radar camera at x=9.5, z=0
+    const tripodMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.4 });
+    [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3].forEach((ang) => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.5, 6), tripodMat);
+      leg.position.set(9.5 + Math.cos(ang) * 0.28, 0.7, Math.sin(ang) * 0.28);
+      leg.rotation.z = Math.cos(ang) * 0.28;
+      leg.rotation.x = -Math.sin(ang) * 0.28;
+      g.add(leg);
+    });
+    const camBody = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.36, 0.55), tripodMat);
+    camBody.position.set(9.5, 1.55, 0);
+    camBody.rotation.y = -Math.PI / 3;
+    const lens = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.12, 0.12, 0.18, 12),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.9, roughness: 0.1 })
+    );
+    lens.rotation.z = Math.PI / 2;
+    lens.position.set(9.2, 1.55, -0.15);
+    g.add(camBody, lens);
+
+    // Speed limit warning sign ("HIZ LİMİTİ 75")
+    const signPost = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.8, 8), tripodMat);
+    signPost.position.set(9.5, 1.4, -7.5);
+    const signPlate = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.65, 0.65, 0.08, 18),
+      new THREE.MeshStandardMaterial({ color: 0xdc2626 })
+    );
+    signPlate.rotation.x = Math.PI / 2;
+    signPlate.position.set(9.5, 2.6, -7.5);
+    const innerPlate = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.48, 0.48, 0.1, 18),
+      new THREE.MeshStandardMaterial({ color: 0xffffff })
+    );
+    innerPlate.rotation.x = Math.PI / 2;
+    innerPlate.position.set(9.5, 2.6, -7.5);
+    g.add(signPost, signPlate, innerPlate);
+
+    // Parked Police Patrol Car on shoulder
+    const { group: patrol } = this.createDetailedVehicle('sedan', 0xf8fafc);
+    patrol.position.set(10.5, 0, -4.5);
+    patrol.rotation.y = Math.PI;
+    const blueStripe = new THREE.Mesh(
+      new THREE.BoxGeometry(2.14, 0.22, 4.44),
+      new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.4 })
+    );
+    blueStripe.position.y = 0.75;
+    patrol.add(blueStripe);
+
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 1.2 });
+    const blueLedMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, emissive: 0x3b82f6, emissiveIntensity: 0.2 });
+    const redBar = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.18, 0.3), redMat);
+    redBar.position.set(-0.32, 1.84, -0.1);
+    const blueBar = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.18, 0.3), blueLedMat);
+    blueBar.position.set(0.32, 1.84, -0.1);
+    patrol.add(redBar, blueBar);
+    this.radarBeacons = { red: redMat, blue: blueLedMat };
+
+    g.add(patrol);
+    this.addCollider(rx + 10.5, rz - 4.5, 2.2, 4.5);
+    this.group.add(g);
   }
 
   private buildProceduralCityInfill(): void {
@@ -1724,6 +2129,18 @@ export class CityBuilder {
     // Gentle sea shimmer
     if (this.seaMesh) {
       this.seaMesh.position.y = -0.15 + Math.sin(elapsed * 1.4) * 0.06;
+    }
+
+    // Animate tespih-swinging taxi drivers
+    for (let i = 0; i < this.tespihHands.length; i++) {
+      this.tespihHands[i].rotation.x = Math.sin(elapsed * 4.5 + i * 1.7) * 0.28;
+    }
+
+    // Flash radar patrol car beacons
+    if (this.radarBeacons) {
+      const flash = Math.floor(elapsed * 8) % 2 === 0;
+      this.radarBeacons.red.emissiveIntensity = flash ? 2.2 : 0.15;
+      this.radarBeacons.blue.emissiveIntensity = flash ? 0.15 : 2.2;
     }
 
     // Update moving lane traffic (braking smoothly near player)

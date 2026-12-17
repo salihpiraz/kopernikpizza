@@ -70,10 +70,21 @@ export class HUDManager {
   private closeBigMapBtn = document.getElementById('close-bigmap-btn')!;
 
   private miniMapCanvas = document.getElementById('minimap-canvas') as HTMLCanvasElement;
+  private chaosBanner = document.getElementById('chaos-banner')!;
+  private chaosTimerEl = document.getElementById('chaos-timer')!;
+  private radarFlashEl = document.getElementById('radar-flash')!;
+  private raceHudEl = document.getElementById('race-hud')!;
+  private raceCpEl = document.getElementById('race-cp')!;
+  private startScreen = document.getElementById('start-screen')!;
+  private btnStartGame = document.getElementById('btn-start-game')!;
+  private btnToggleAbout = document.getElementById('btn-toggle-about')!;
+  private bentoAboutPanel = document.getElementById('bento-about-panel')!;
+  private pointerLockHint = document.getElementById('pointer-lock-hint')!;
 
   public isPhoneOpen = false;
   public isBigMapOpen = false;
   public isPhotoMode = false;
+  public isChaosBlocked = false;
   public customPin: THREE.Vector3 | null = null;
   private activePhoneTab: 'orders' | 'self' = 'orders';
   private isNearShopForSelfOrder = false;
@@ -82,12 +93,27 @@ export class HUDManager {
     private city: CityBuilder,
     private missions: MissionSystem,
     private onPhoneToggleSound: () => void,
-    private onBuySelfPizza: (item: SelfPizzaMenuItem) => void
+    private onBuySelfPizza: (item: SelfPizzaMenuItem) => void,
+    private onEatCustomerPizza: () => void,
+    private onStartGame: () => void,
+    private onPointerLockSync: (viaUserClick: boolean) => void
   ) {
-    this.phoneCloseBtn.addEventListener('click', () => this.togglePhone(false));
+    this.btnStartGame.addEventListener('click', () => {
+      this.startScreen.classList.add('hidden');
+      if (!this.isPhotoMode) {
+        this.hudRoot.classList.remove('photo-hidden');
+      }
+      this.onStartGame();
+    });
+
+    this.btnToggleAbout.addEventListener('click', () => {
+      this.bentoAboutPanel.classList.toggle('hidden');
+    });
+
+    this.phoneCloseBtn.addEventListener('click', () => this.togglePhone(false, true));
     this.tabOrdersBtn.addEventListener('click', () => this.setPhoneTab('orders'));
     this.tabSelfBtn.addEventListener('click', () => this.setPhoneTab('self'));
-    this.closeBigMapBtn.addEventListener('click', () => this.toggleBigMap(false));
+    this.closeBigMapBtn.addEventListener('click', () => this.toggleBigMap(false, true));
     this.clearPinBtn.addEventListener('click', () => {
       this.customPin = null;
       this.showToast('Özel GPS pini temizlendi.');
@@ -114,23 +140,41 @@ export class HUDManager {
     this.togglePhone(true);
   }
 
-  public togglePhone(force?: boolean): void {
-    this.isPhoneOpen = force !== undefined ? force : !this.isPhoneOpen;
+  public togglePhone(force?: boolean, viaClick = false): void {
+    const next = force !== undefined ? force : !this.isPhoneOpen;
+    if (next === this.isPhoneOpen) return;
+    this.isPhoneOpen = next;
     this.phoneOverlay.classList.toggle('closed', !this.isPhoneOpen);
     if (this.isPhoneOpen) {
+      if (document.pointerLockElement) {
+        document.exitPointerLock();
+      }
       this.onPhoneToggleSound();
       this.renderPhoneOrders();
       this.renderSelfPizzaMenu();
       if (this.isBigMapOpen) this.toggleBigMap(false);
+    } else if (!this.isBigMapOpen) {
+      this.onPointerLockSync(viaClick);
     }
   }
 
-  public toggleBigMap(force?: boolean): void {
-    this.isBigMapOpen = force !== undefined ? force : !this.isBigMapOpen;
+  public toggleBigMap(force?: boolean, viaClick = false): void {
+    const next = force !== undefined ? force : !this.isBigMapOpen;
+    if (next === this.isBigMapOpen) return;
+    this.isBigMapOpen = next;
     this.bigMapOverlay.classList.toggle('hidden', !this.isBigMapOpen);
-    if (this.isBigMapOpen && this.isPhoneOpen) {
-      this.togglePhone(false);
+    if (this.isBigMapOpen) {
+      if (document.pointerLockElement) {
+        document.exitPointerLock();
+      }
+      if (this.isPhoneOpen) this.togglePhone(false);
+    } else if (!this.isPhoneOpen) {
+      this.onPointerLockSync(viaClick);
     }
+  }
+
+  public setPointerLockHint(visible: boolean): void {
+    this.pointerLockHint.classList.toggle('hidden', !visible);
   }
 
   public toggleControlsCard(): void {
@@ -174,9 +218,61 @@ export class HUDManager {
     }, 3400);
   }
 
+  public setChaosState(active: boolean, secondsLeft: number): void {
+    this.isChaosBlocked = active;
+    this.chaosBanner.classList.toggle('hidden', !active);
+    if (active) {
+      this.chaosTimerEl.textContent = String(Math.ceil(secondsLeft));
+    }
+  }
+
+  public triggerRadarFlash(): void {
+    this.radarFlashEl.classList.add('active');
+    setTimeout(() => {
+      this.radarFlashEl.classList.remove('active');
+    }, 220);
+  }
+
+  public setRaceHud(active: boolean, currentCp = 0, totalCp = 6): void {
+    this.raceHudEl.classList.toggle('hidden', !active);
+    if (active) {
+      this.raceCpEl.textContent = `${currentCp}/${totalCp}`;
+    }
+  }
+
   public renderPhoneOrders(): void {
     this.phoneOrdersList.innerHTML = '';
-    const busy = this.missions.stage !== 'idle';
+
+    // Active carrying-pizza card with "Eat Customer's Pizza" button
+    if (this.missions.stage === 'deliver' && this.missions.activeOrder) {
+      const ord = this.missions.activeOrder;
+      const activeCard = document.createElement('div');
+      activeCard.className = 'order-card';
+      activeCard.style.borderColor = 'rgba(249, 115, 22, 0.7)';
+      activeCard.innerHTML = ord.isPizzaEaten
+        ? `
+        <div class="order-top">
+          <span class="order-customer">⚠️ Boş Kutu Elde: ${ord.customerName}</span>
+        </div>
+        <div class="order-address">📍 ${ord.spot.buildingName} — Adrese git (Dikkat et!)</div>
+      `
+        : `
+        <div class="order-top">
+          <span class="order-customer">🔥 Elde Sıcak Pizza: ${ord.customerName}</span>
+        </div>
+        <div class="order-address">📍 ${ord.spot.buildingName}</div>
+        <button class="btn-eat-customer">🍕 Müşterinin Pizzasını Ye! [X]</button>
+      `;
+      const eatBtn = activeCard.querySelector('button');
+      if (eatBtn) {
+        eatBtn.addEventListener('click', () => {
+          this.onEatCustomerPizza();
+        });
+      }
+      this.phoneOrdersList.appendChild(activeCard);
+    }
+
+    const busy = this.missions.stage !== 'idle' || this.isChaosBlocked;
 
     for (const order of this.missions.availableOrders) {
       const card = document.createElement('div');
@@ -191,14 +287,18 @@ export class HUDManager {
         <div class="order-footer">
           <span class="order-time">⏱️ ${order.timeLimit} sn</span>
           <button class="btn-accept-order" ${busy ? 'disabled' : ''}>
-            ${busy ? 'Aktif Görev Var' : 'Görevi Kabul Et'}
+            ${this.isChaosBlocked ? 'Ortalık Karışık!' : this.missions.stage !== 'idle' ? 'Aktif Görev Var' : 'Görevi Kabul Et'}
           </button>
         </div>
       `;
       const btn = card.querySelector('button')!;
       btn.addEventListener('click', () => {
+        if (this.isChaosBlocked) {
+          this.showToast('Önce peşindekilerden kurtul!');
+          return;
+        }
         if (this.missions.acceptOrder(order.id)) {
-          this.togglePhone(false);
+          this.togglePhone(false, true);
         }
       });
       this.phoneOrdersList.appendChild(card);
@@ -303,6 +403,10 @@ export class HUDManager {
         this.missionTitleEl.textContent = `GÖREV ${this.missions.missionNumber} · PİZZAYI AL`;
         this.missionDescEl.textContent =
           'Kopernik Pizza dükkânının önündeki sarı halkaya git ve sıcak pizzayı al.';
+      } else if (ord.isPizzaEaten) {
+        this.missionTitleEl.textContent = `⚠️ BOŞ KUTU · TESLİMAT`;
+        this.missionDescEl.textContent =
+          '⚠️ Siparişi Yedin! Boş kutuyu adrese götür (Dikkat et)';
       } else {
         this.missionTitleEl.textContent = `GÖREV ${this.missions.missionNumber} · TESLİMAT`;
         this.missionDescEl.textContent = `${ord.customerName} — ${ord.spot.buildingName} (${ord.spot.district}) adresine teslim et!`;
@@ -414,6 +518,19 @@ export class HUDManager {
     ctx.fill();
     ctx.stroke();
 
+    // Akasya Durağı Yellow Taxi Icon on Mini-Map
+    const akX = (this.city.akasyaPosition.x - playerPos.x) * scale;
+    const akZ = (this.city.akasyaPosition.z - playerPos.z) * scale;
+    ctx.fillStyle = '#facc15';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(akX - 5, akZ - 3.5, 10, 7);
+    ctx.strokeRect(akX - 5, akZ - 3.5, 10, 7);
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 7px Segoe UI, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('T', akX, akZ + 2.5);
+
     ctx.restore();
 
     // Player arrow at center
@@ -490,6 +607,18 @@ export class HUDManager {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+
+    // Akasya Durağı Yellow Taxi Icon on Big Map
+    const [akx, akz] = toScreen(this.city.akasyaPosition.x, this.city.akasyaPosition.z);
+    ctx.fillStyle = '#facc15';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2;
+    ctx.fillRect(akx - 8, akz - 5, 16, 10);
+    ctx.strokeRect(akx - 8, akz - 5, 16, 10);
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 9px Segoe UI, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('T', akx, akz + 3);
 
     // Scooter
     const [scx, scz] = toScreen(scooterPos.x, scooterPos.z);

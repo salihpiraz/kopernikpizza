@@ -10,6 +10,7 @@ export interface PizzaOrder {
   timeLimit: number;
   note: string;
   isVip?: boolean;
+  isPizzaEaten?: boolean;
 }
 
 export type MissionStage = 'idle' | 'pickup' | 'deliver';
@@ -17,7 +18,8 @@ export type MissionStage = 'idle' | 'pickup' | 'deliver';
 export interface MissionCallbacks {
   onToast: (msg: string, isSuccess?: boolean) => void;
   onPickup: () => void;
-  onComplete: () => void;
+  onComplete: (completedOrder: PizzaOrder) => void;
+  onCaughtWithEmptyBox: (order: PizzaOrder) => void;
   onOrdersUpdated: () => void;
 }
 
@@ -42,6 +44,45 @@ const CUSTOMER_NAMES = [
   'Fatma Teyze',
   'Kaan',
 ];
+
+const SPECIAL_ORDER_TEMPLATES: Record<
+  string,
+  { customerName: string; note: string; isVip?: boolean; bonusReward?: number; bonusTip?: number }
+> = {
+  'spot-police': {
+    customerName: 'Nöbetçi Komiser',
+    note: 'Gece nöbeti ekibine 4 büyük boy karışık, soğutmadan getirin.',
+    bonusReward: 40,
+    bonusTip: 25,
+  },
+  'spot-kulliye-vip': {
+    customerName: 'Cumhurbaşkanlığı Külliyesi (VIP)',
+    note: 'Protokol misafirleri için özel taş fırın menü, tam vaktinde kapıda olsun.',
+    isVip: true,
+    bonusReward: 130,
+    bonusTip: 95,
+  },
+  'spot-akasya': {
+    customerName: 'Nuri Baba & Şoförler',
+    note: 'Duraktaki şoförlere bol sucuklu sıcak pizza, çaylar demlendi.',
+    bonusReward: 30,
+    bonusTip: 20,
+  },
+  'spot-kiraathane': {
+    customerName: 'Kıraathane Taraftar Grubu',
+    note: 'Derbi maçı devre arası için 5 kutu karışık, acil yetişsin.',
+    bonusReward: 45,
+    bonusTip: 30,
+  },
+  'spot-construction': {
+    customerName: 'Şantiye Şefi',
+    note: 'Şantiye ekibine kavurmalı ekstra büyük boy.',
+    bonusReward: 35,
+    bonusTip: 20,
+  },
+};
+
+const TARGET_ORDER_COUNT = 5;
 
 export class MissionSystem {
   public availableOrders: PizzaOrder[] = [];
@@ -109,46 +150,83 @@ export class MissionSystem {
     scene.add(this.deliveryBeacon);
   }
 
+  private createOrderForSpot(spot: DeliverySpot): PizzaOrder {
+    const dist = Math.hypot(
+      spot.x - this.city.pickupPosition.x,
+      spot.z - this.city.pickupPosition.z
+    );
+    const tpl = SPECIAL_ORDER_TEMPLATES[spot.id];
+    const baseReward = Math.round(90 + dist * 0.65) + (tpl?.bonusReward ?? 0);
+    const maxTip = Math.round(35 + (dist / 300) * 35) + (tpl?.bonusTip ?? 0);
+    const timeLimit = Math.max(55, Math.round(55 + dist * 0.42));
+
+    const idx = this.orderCounter++;
+    return {
+      id: `${tpl?.isVip ? 'vip' : 'ord'}-${idx}`,
+      customerName: tpl ? tpl.customerName : CUSTOMER_NAMES[idx % CUSTOMER_NAMES.length],
+      spot,
+      baseReward,
+      maxTip,
+      timeLimit,
+      note: tpl ? tpl.note : WITTY_NOTES[(idx * 3 + Math.floor(Math.random() * 5)) % WITTY_NOTES.length],
+      isVip: tpl?.isVip,
+    };
+  }
+
+  private fillOrderPool(): void {
+    const allSpots = this.city.deliverySpots;
+    if (allSpots.length === 0) return;
+
+    const kulliyeSpot = allSpots.find((s) => s.id === 'spot-kulliye-vip');
+    const policeSpot = allSpots.find((s) => s.id === 'spot-police');
+
+    while (this.availableOrders.length < TARGET_ORDER_COUNT) {
+      const usedSpotIds = new Set(this.availableOrders.map((o) => o.spot.id));
+      let picked: DeliverySpot;
+
+      // At least 30% probability for Külliye VIP on every newly generated order
+      if (kulliyeSpot && !usedSpotIds.has(kulliyeSpot.id) && Math.random() < 0.35) {
+        picked = kulliyeSpot;
+      } else {
+        const candidates = allSpots.filter((s) => !usedSpotIds.has(s.id));
+        const pool = candidates.length > 0 ? candidates : allSpots;
+        picked = pool[Math.floor(Math.random() * pool.length)];
+      }
+      this.availableOrders.push(this.createOrderForSpot(picked));
+    }
+
+    // Guarantee at least 1 Külliye VIP or Polis Karakolu order in the active 5 orders
+    const hasPriority = this.availableOrders.some(
+      (o) => o.spot.id === 'spot-kulliye-vip' || o.spot.id === 'spot-police'
+    );
+    if (!hasPriority && (kulliyeSpot || policeSpot)) {
+      const guaranteedSpot =
+        kulliyeSpot && (Math.random() < 0.7 || !policeSpot) ? kulliyeSpot : policeSpot!;
+      this.availableOrders[this.availableOrders.length - 1] =
+        this.createOrderForSpot(guaranteedSpot);
+    }
+  }
+
   public refreshOrders(): void {
-    const vipSpot = this.city.deliverySpots.find((s) => s.id === 'spot-kulliye-vip');
-    const spots = this.city.deliverySpots.filter((s) => s.id !== 'spot-kulliye-vip');
-    for (let i = spots.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [spots[i], spots[j]] = [spots[j], spots[i]];
-    }
-
-    const regularOrders: PizzaOrder[] = spots.slice(0, 3).map((spot, idx) => {
-      const dist = Math.hypot(spot.x - this.city.pickupPosition.x, spot.z - this.city.pickupPosition.z);
-      const baseReward = Math.round(90 + dist * 0.65);
-      const maxTip = Math.round(35 + (idx % 3) * 15);
-      const timeLimit = Math.round(55 + dist * 0.45);
-
-      return {
-        id: `ord-${this.orderCounter++}`,
-        customerName: CUSTOMER_NAMES[(this.orderCounter + idx) % CUSTOMER_NAMES.length],
-        spot,
-        baseReward,
-        maxTip,
-        timeLimit,
-        note: WITTY_NOTES[(this.orderCounter + idx * 2) % WITTY_NOTES.length],
-      };
-    });
-
-    if (vipSpot) {
-      regularOrders.unshift({
-        id: `vip-${this.orderCounter++}`,
-        customerName: 'Külliye Özel Protokol',
-        spot: vipSpot,
-        baseReward: 320,
-        maxTip: 150,
-        timeLimit: 110,
-        note: 'VIP Sipariş! Sıcak ve eksiksiz teslimatta dev bahşiş seni bekliyor.',
-        isVip: true,
-      });
-    }
-
-    this.availableOrders = regularOrders;
+    this.availableOrders = [];
+    this.fillOrderPool();
     this.callbacks.onOrdersUpdated();
+  }
+
+  private removeAndReplenishOrder(orderId: string): void {
+    this.availableOrders = this.availableOrders.filter((o) => o.id !== orderId);
+    this.fillOrderPool();
+    this.callbacks.onOrdersUpdated();
+  }
+
+  public eatActiveOrderPizza(): PizzaOrder | null {
+    if (this.stage !== 'deliver' || !this.activeOrder || this.activeOrder.isPizzaEaten) {
+      return null;
+    }
+    this.activeOrder.isPizzaEaten = true;
+    this.callbacks.onToast('😋 Pizzayı yedin! Boş kutuyu adrese götür (Dikkat et)...');
+    this.callbacks.onOrdersUpdated();
+    return this.activeOrder;
   }
 
   public acceptOrder(orderId: string): boolean {
@@ -216,6 +294,16 @@ export class MissionSystem {
         playerPos.z - this.activeOrder.spot.z
       );
       if (dist < 3.4) {
+        if (this.activeOrder.isPizzaEaten) {
+          const caughtOrder = this.activeOrder;
+          this.activeOrder = null;
+          this.stage = 'idle';
+          this.deliveryBeacon.visible = false;
+          this.removeAndReplenishOrder(caughtOrder.id);
+          this.callbacks.onCaughtWithEmptyBox(caughtOrder);
+          return;
+        }
+
         const timeRatio = this.timeLeft / this.activeOrder.timeLimit;
         const baseTip =
           this.timeLeft > 0
@@ -234,11 +322,12 @@ export class MissionSystem {
           true
         );
 
+        const completed = this.activeOrder;
         this.activeOrder = null;
         this.stage = 'idle';
         this.deliveryBeacon.visible = false;
-        this.refreshOrders();
-        this.callbacks.onComplete();
+        this.removeAndReplenishOrder(completed.id);
+        this.callbacks.onComplete(completed);
       }
     }
   }

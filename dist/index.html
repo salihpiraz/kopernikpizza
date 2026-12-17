@@ -4,14 +4,94 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Kopernik Pizza: Recep'in Mesaisi 3D</title>
-    <script type="module" crossorigin src="./assets/index-BZu3aWcY.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DUsWyRMO.css">
+    <script type="module" crossorigin src="./assets/index-Fxt5AAGB.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-SM7JZYeQ.css">
   </head>
   <body>
     <div id="game-container"></div>
 
-    <!-- HUD Root (hidden in Photo Mode [P]) -->
-    <div id="hud-root">
+    <!-- Start Screen (Cinematic Frosted Glass + Bento Grid) -->
+    <div id="start-screen" class="start-screen">
+      <div class="start-modal">
+        <div class="start-header">
+          <div class="start-badges">
+            <span class="brand-badge">3D AÇIK DÜNYA KURYE OYUNU</span>
+            <span class="dev-badge">👨‍💻 Yapımcı: Salih</span>
+          </div>
+          <h1 class="start-title">KOPERNİK PİZZA: RECEP'İN MESAİSİ 3D</h1>
+          <p class="start-slogan">Sıcak Teslimat, Sıfır Sabır</p>
+        </div>
+
+        <div class="start-actions">
+          <button id="btn-start-game" class="btn-start-primary">▶ Oyuna Başla</button>
+          <button id="btn-toggle-about" class="btn-start-secondary">ℹ️ Oyun Hakkında &amp; Yenilikler</button>
+        </div>
+
+        <div id="bento-about-panel" class="bento-panel">
+          <div class="bento-grid">
+            <div class="bento-card bento-orange">
+              <div class="bento-icon">🍕</div>
+              <div class="bento-title">Kopernik Kurye Mesaisi</div>
+              <div class="bento-desc"><kbd>1</kbd> ile telefondan dinamik sipariş al, dükkândan sıcak pizzayı kap ve adrese yetiştir.</div>
+            </div>
+            <div class="bento-card bento-red">
+              <div class="bento-icon">😋</div>
+              <div class="bento-title">Müşteri Pizzasını Yeme (<kbd>X</kbd>)</div>
+              <div class="bento-desc">Yolda acıkırsan siparişi kendin göm; tokluğun %100 dolsun ama kaos başlasın.</div>
+            </div>
+            <div class="bento-card bento-blue">
+              <div class="bento-icon">🚨</div>
+              <div class="bento-title">Karakol &amp; Konvoy Takibi</div>
+              <div class="bento-desc">Karakol veya Külliye siparişini yersen çakarlı ekipler ve siyah Passat'lar peşine düşer.</div>
+            </div>
+            <div class="bento-card bento-yellow">
+              <div class="bento-icon">🚕</div>
+              <div class="bento-title">Akasya Durağı &amp; Yarış</div>
+              <div class="bento-desc">Durak şoförlerine pizza götür ya da <kbd>E</kbd> ile korna çalıp Sinan'la sokak yarışına gir.</div>
+            </div>
+            <div class="bento-card bento-green">
+              <div class="bento-icon">☕</div>
+              <div class="bento-title">Kıraathane &amp; Derbi Coşkusu</div>
+              <div class="bento-desc">Maç devresi siparişlerini yetiştir, taraftar tezahüratı ve ekstra bahşiş kap.</div>
+            </div>
+            <div class="bento-card bento-purple">
+              <div class="bento-icon">📸</div>
+              <div class="bento-title">Hız Radarı &amp; Ceza</div>
+              <div class="bento-desc">Bulvardaki polis radarından 75 km/s üstünde geçersen flaş patlar, 75 ₺ ceza kesilir.</div>
+            </div>
+            <div class="bento-card bento-amber">
+              <div class="bento-icon">🫃</div>
+              <div class="bento-title">Açlık &amp; Dinamik Göbek</div>
+              <div class="bento-desc">Üst üste pizza yedikçe göbeğin büyür, sokakta koştukça (<kbd>Shift</kbd>) erir.</div>
+            </div>
+            <div class="bento-card bento-cyan">
+              <div class="bento-icon">🏗️</div>
+              <div class="bento-title">Canlı Şehir &amp; Kontroller</div>
+              <div class="bento-desc"><kbd>WASD</kbd> sürüş, <kbd>F</kbd> motora bin/in, <kbd>M</kbd> harita, <kbd>N</kbd> gece/gündüz; şantiyeler ve kaçan yayalarla dolu açık dünya.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- HUD Root (hidden in Photo Mode [P] or before Start) -->
+    <div id="hud-root" class="photo-hidden">
+      <!-- Pointer Lock Re-engage Hint -->
+      <div id="pointer-lock-hint" class="pointer-lock-hint hidden">
+        🖱️ Kamerayı kontrol etmek için ekrana tıkla
+      </div>
+      <!-- Red Chaos / Chase Warning Banner -->
+      <div id="chaos-banner" class="chaos-banner hidden">
+        🚨 ORTALIK KARIŞTI! İZİNİ KAYBETTİR (<span id="chaos-timer">25</span>s)
+      </div>
+
+      <!-- Speed Radar White Camera Flash -->
+      <div id="radar-flash" class="radar-flash"></div>
+
+      <!-- Street Race Progress HUD -->
+      <div id="race-hud" class="glass-panel race-hud hidden">
+        🏁 SİNAN'LA SOKAK YARIŞI · <span id="race-cp">0/6</span> Kontrol Noktası
+      </div>
       <!-- Top Left Brand & Status -->
       <div id="top-left-panel" class="glass-panel">
         <div class="brand-row">
@@ -90,7 +170,8 @@
           <div><kbd>Shift</kbd> Koş</div>
           <div><kbd>Space</kbd> Zıpla / Drift</div>
           <div><kbd>F</kbd> Motora Bin / İn</div>
-          <div><kbd>E</kbd> Motor Kornası</div>
+          <div><kbd>E</kbd> Korna / Yarış / Ye</div>
+          <div><kbd>X</kbd> Müşteri Pizzasını Ye</div>
           <div><kbd>1</kbd> Telefon (Sipariş)</div>
           <div><kbd>M</kbd> Şehir Haritası</div>
           <div><kbd>N</kbd> Gece / Gündüz</div>
@@ -155,6 +236,7 @@
             <span><i class="dot dot-player"></i> Recep</span>
             <span><i class="dot dot-scooter"></i> Motor</span>
             <span><i class="dot dot-shop"></i> Kopernik Pizza</span>
+            <span><i class="dot dot-taxi"></i> Akasya Durağı</span>
             <span><i class="dot dot-target"></i> Aktif Teslimat</span>
             <span><i class="dot dot-pin"></i> Özel GPS Pini</span>
           </div>
