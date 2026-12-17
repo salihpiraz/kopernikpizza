@@ -1,0 +1,4733 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Sarıyer Firarisi: Aslan Boğaz'da</title>
+  <style>
+    /* =========================================================================
+       TEMEL STİL VE RESPONSIVE YERLEŞİM
+       Galatasaray Sarı (#FDB912) & Kırmızı (#A90432) + Boğaz Gece Atmosferi
+       ========================================================================= */
+    :root {
+      --gs-yellow: #FDB912;
+      --gs-red: #A90432;
+      --gs-red-dark: #740222;
+      --bosphorus-deep: #060D1A;
+      --bosphorus-navy: #0B192E;
+      --card-bg: rgba(10, 18, 34, 0.92);
+      --text-light: #FFFDF7;
+      --text-muted: #C9D2E3;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 25%, #1E132A 0%, #091324 55%, #040811 100%);
+      font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      color: var(--text-light);
+      touch-action: none;
+    }
+
+    /* Oyun Alanını Masaüstünde Ortala, Mobilde Tam Ekrana Uyarla */
+    .stage-wrapper {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+    }
+
+    .game-shell {
+      position: relative;
+      width: 100%;
+      max-width: min(1160px, 96vw);
+      height: 100%;
+      max-height: min(860px, 94dvh);
+      border-radius: 22px;
+      overflow: hidden;
+      background: #0B1325;
+      border: 2px solid rgba(253, 185, 18, 0.35);
+      box-shadow:
+        0 24px 60px rgba(0, 0, 0, 0.65),
+        0 0 36px rgba(169, 4, 50, 0.25),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+    }
+
+    /* Mobil ekranlarda tam kenarsız görünüm */
+    @media (max-width: 520px), (max-height: 680px) {
+      .stage-wrapper {
+        padding: 0;
+      }
+      .game-shell {
+        max-width: 100%;
+        max-height: 100%;
+        width: 100vw;
+        height: 100dvh;
+        aspect-ratio: auto;
+        border-radius: 0;
+        border: none;
+      }
+    }
+
+    canvas#gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+      touch-action: none;
+    }
+
+    /* =========================================================================
+       ÜST KONTROL ÇUBUĞU (SKOR, AKTİF BONUSLAR, SES DÜĞMESİ)
+       ========================================================================= */
+    .hud-top {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: max(14px, env(safe-area-inset-top)) 14px 8px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .hud-left {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 122px;
+      align-items: flex-start;
+    }
+
+    /* Kükreme (Dash) Barı */
+    .roar-meter {
+      display: none;
+      width: 126px;
+      pointer-events: none;
+    }
+
+    .roar-meter.visible {
+      display: block;
+    }
+
+    .roar-meter-track {
+      position: relative;
+      width: 100%;
+      height: 22px;
+      border-radius: 999px;
+      background: rgba(8, 14, 28, 0.84);
+      border: 1.5px solid rgba(253, 185, 18, 0.55);
+      overflow: hidden;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(4px);
+    }
+
+    .roar-meter-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--gs-red) 0%, var(--gs-yellow) 85%, #FFF2A6 100%);
+      transition: width 0.14s ease;
+    }
+
+    .roar-meter-text {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.2px;
+      color: #FFFFFF;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+    }
+
+    .roar-meter.ready .roar-meter-track {
+      border-color: #FFF099;
+      box-shadow: 0 0 14px rgba(253, 185, 18, 0.75);
+      animation: roarPulse 0.9s ease-in-out infinite;
+    }
+
+    .roar-meter.active .roar-meter-fill {
+      background: linear-gradient(90deg, #FF3B5C 0%, #FFE066 100%);
+    }
+
+    @keyframes roarPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.04); }
+    }
+
+    /* Mobil / Hızlı Kükreme Aksiyon Butonu (Sağ Alt) */
+    .roar-action-btn {
+      position: absolute;
+      right: 14px;
+      bottom: max(20px, env(safe-area-inset-bottom));
+      z-index: 15;
+      padding: 10px 14px;
+      border-radius: 999px;
+      border: 2px solid #FFF2A8;
+      background: linear-gradient(135deg, var(--gs-yellow) 0%, var(--gs-red) 100%);
+      color: #FFFFFF;
+      font-size: 13px;
+      font-weight: 900;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+      box-shadow: 0 8px 22px rgba(253, 185, 18, 0.55);
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      gap: 5px;
+      transition: transform 0.12s ease;
+      animation: roarPulse 0.85s ease-in-out infinite;
+    }
+
+    .roar-action-btn.visible {
+      display: inline-flex;
+    }
+
+    .roar-action-btn:active {
+      transform: scale(0.94);
+    }
+
+    .buff-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      background: rgba(10, 17, 34, 0.78);
+      border: 1.5px solid var(--gs-yellow);
+      color: var(--gs-yellow);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(4px);
+    }
+
+    .buff-pill.borek {
+      border-color: #FFD782;
+      color: #FFE4A8;
+    }
+
+    .buff-pill.combo {
+      border-color: #FF8F59;
+      color: #FFD2B3;
+    }
+
+    .buff-pill.fever {
+      background: linear-gradient(135deg, rgba(169, 4, 50, 0.9), rgba(253, 185, 18, 0.85));
+      border-color: #FFF4B8;
+      color: #FFFFFF;
+      box-shadow: 0 0 14px rgba(253, 185, 18, 0.65);
+    }
+
+    .buff-pill.boss {
+      border-color: #FF4264;
+      background: rgba(110, 4, 30, 0.88);
+      color: #FFDDE3;
+    }
+
+    .hud-score {
+      position: absolute;
+      left: 50%;
+      top: max(14px, env(safe-area-inset-top));
+      transform: translateX(-50%);
+      font-size: clamp(36px, 7vw, 48px);
+      font-weight: 900;
+      line-height: 1;
+      color: #FFFFFF;
+      text-shadow:
+        0 3px 0 var(--gs-red),
+        0 6px 16px rgba(0, 0, 0, 0.7);
+      letter-spacing: -1px;
+      opacity: 0;
+      transition: opacity 0.2s ease, transform 0.12s ease;
+    }
+
+    .hud-score.visible {
+      opacity: 1;
+    }
+
+    .hud-score.bump {
+      transform: translateX(-50%) scale(1.16);
+    }
+
+    .hud-right {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .auto-btn {
+      height: 42px;
+      padding: 0 12px;
+      border-radius: 12px;
+      border: 1.5px solid rgba(253, 185, 18, 0.5);
+      background: rgba(10, 18, 34, 0.78);
+      color: #FFF7DF;
+      font-size: 12px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      backdrop-filter: blur(6px);
+      transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+
+    .auto-btn:hover {
+      background: rgba(169, 4, 50, 0.55);
+      border-color: var(--gs-yellow);
+      transform: scale(1.04);
+    }
+
+    .auto-btn.active {
+      background: linear-gradient(135deg, var(--gs-yellow) 0%, #E39B00 100%);
+      color: #21070E;
+      border-color: #FFF2B8;
+      box-shadow: 0 0 16px rgba(253, 185, 18, 0.55);
+    }
+
+    .auto-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--gs-yellow);
+    }
+
+    .auto-btn.active .auto-dot {
+      background: var(--gs-red);
+      animation: blinkDot 0.9s ease-in-out infinite;
+    }
+
+    @keyframes blinkDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.75); }
+    }
+
+    .mute-btn,
+    .home-btn {
+      pointer-events: auto;
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      border: 1.5px solid rgba(253, 185, 18, 0.5);
+      background: rgba(10, 18, 34, 0.75);
+      color: var(--gs-yellow);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      backdrop-filter: blur(6px);
+      transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+    }
+
+    .home-btn {
+      font-size: 18px;
+      line-height: 1;
+    }
+
+    .home-btn:hover {
+      background: rgba(169, 4, 50, 0.55);
+      border-color: var(--gs-yellow);
+      transform: scale(1.05);
+    }
+
+    .mute-btn:hover {
+      background: rgba(169, 4, 50, 0.55);
+      border-color: var(--gs-yellow);
+      transform: scale(1.05);
+    }
+
+    .mute-btn:active {
+      transform: scale(0.95);
+    }
+
+    .mute-btn svg {
+      width: 22px;
+      height: 22px;
+      fill: currentColor;
+    }
+
+    /* =========================================================================
+       BAŞLANGIÇ VE OYUN SONU KARTLARI
+       ========================================================================= */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 20;
+      background: rgba(5, 10, 22, 0.42);
+      backdrop-filter: blur(3px);
+      transition: opacity 0.22s ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 364px;
+      max-height: calc(100dvh - 28px);
+      overflow-y: auto;
+      background: var(--card-bg);
+      border-radius: 22px;
+      padding: 20px 18px 18px;
+      text-align: center;
+      border: 2px solid rgba(253, 185, 18, 0.55);
+      box-shadow:
+        0 20px 50px rgba(0, 0, 0, 0.65),
+        inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      position: relative;
+    }
+
+    /* Sarı-Kırmızı Üst Şerit Aksanı */
+    .card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 6px;
+      background: linear-gradient(90deg, var(--gs-yellow) 0%, var(--gs-yellow) 50%, var(--gs-red) 50%, var(--gs-red) 100%);
+    }
+
+    .badge-tag {
+      display: inline-block;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+      background: rgba(169, 4, 50, 0.35);
+      border: 1px solid rgba(253, 185, 18, 0.45);
+      color: var(--gs-yellow);
+      margin-bottom: 10px;
+    }
+
+    .game-title {
+      font-size: 26px;
+      font-weight: 900;
+      line-height: 1.15;
+      color: #FFFFFF;
+      margin-bottom: 4px;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+    }
+
+    .game-subtitle {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--gs-yellow);
+      margin-bottom: 14px;
+    }
+
+    .start-prompt {
+      background: linear-gradient(135deg, rgba(253, 185, 18, 0.18), rgba(169, 4, 50, 0.25));
+      border: 1px dashed rgba(253, 185, 18, 0.65);
+      border-radius: 14px;
+      padding: 12px 14px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #FFF7DF;
+      margin-bottom: 14px;
+      animation: pulsePrompt 1.8s ease-in-out infinite;
+    }
+
+    @keyframes pulsePrompt {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.025); }
+    }
+
+    .bonus-legend {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 7px;
+      text-align: left;
+      margin-bottom: 14px;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .bonus-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      line-height: 1.3;
+    }
+
+    .bonus-dot {
+      width: 24px;
+      height: 24px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      font-size: 14px;
+      flex-shrink: 0;
+      background: rgba(253, 185, 18, 0.16);
+      border: 1px solid rgba(253, 185, 18, 0.35);
+    }
+
+    .bonus-item strong {
+      color: #FFFFFF;
+    }
+
+    .record-strip {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--gs-yellow);
+      padding-top: 4px;
+      margin-bottom: 10px;
+    }
+
+    /* Başlangıç Ekranı Börek Bakiyesi & Kostüm Butonu */
+    .economy-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 13px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(253, 185, 18, 0.28);
+    }
+
+    .borek-balance-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 800;
+      color: #FFE4A8;
+    }
+
+    .btn-costumes {
+      width: auto;
+      padding: 8px 13px;
+      font-size: 13px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--gs-yellow) 0%, #E39B00 100%);
+      color: #21070E;
+      box-shadow: 0 4px 12px rgba(253, 185, 18, 0.25);
+    }
+
+    .btn-costumes:hover {
+      filter: brightness(1.07);
+    }
+
+    /* Kostüm Seçim Penceresi */
+    .costumes-card {
+      max-width: 382px;
+      padding: 18px 16px 16px;
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+      margin-top: 4px;
+    }
+
+    .modal-title {
+      font-size: 18px;
+      font-weight: 900;
+      color: #FFFFFF;
+    }
+
+    .modal-close {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      border: 1px solid rgba(253, 185, 18, 0.45);
+      background: rgba(255, 255, 255, 0.08);
+      color: #FFFFFF;
+      font-size: 16px;
+      font-weight: 800;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+
+    .modal-close:hover {
+      background: rgba(169, 4, 50, 0.65);
+    }
+
+    .modal-balance {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(253, 185, 18, 0.14);
+      border: 1px solid rgba(253, 185, 18, 0.45);
+      color: #FFE4A8;
+      font-size: 13px;
+      font-weight: 800;
+      margin-bottom: 12px;
+    }
+
+    .costumes-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .costume-card {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1.5px solid rgba(255, 255, 255, 0.12);
+      border-radius: 14px;
+      padding: 10px 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+    }
+
+    .costume-card.selected {
+      border-color: var(--gs-yellow);
+      background: rgba(253, 185, 18, 0.12);
+      box-shadow: 0 0 16px rgba(253, 185, 18, 0.22);
+    }
+
+    .costume-preview {
+      width: 76px;
+      height: 62px;
+      border-radius: 10px;
+      background: radial-gradient(circle at 50% 45%, rgba(253, 185, 18, 0.16), rgba(6, 13, 26, 0.75));
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .costume-name {
+      font-size: 12px;
+      font-weight: 800;
+      line-height: 1.25;
+      color: #FFFFFF;
+      min-height: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .costume-btn {
+      width: 100%;
+      border: none;
+      border-radius: 9px;
+      padding: 7px 8px;
+      font-size: 11.5px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: filter 0.14s ease, transform 0.1s ease;
+    }
+
+    .costume-btn.select {
+      background: rgba(255, 255, 255, 0.14);
+      color: #FFFFFF;
+    }
+
+    .costume-btn.selected {
+      background: var(--gs-yellow);
+      color: #21070E;
+    }
+
+    .costume-btn.buy {
+      background: rgba(169, 4, 50, 0.9);
+      color: #FFE9AA;
+      border: 1px solid rgba(253, 185, 18, 0.5);
+    }
+
+    .costume-btn.buy.locked {
+      opacity: 0.58;
+    }
+
+    /* Oyun Sonu İstatistik Kutuları */
+    .score-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 12px 0;
+    }
+
+    .score-box {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 14px;
+      padding: 10px 8px;
+    }
+
+    .score-box.best {
+      border-color: rgba(253, 185, 18, 0.45);
+      background: rgba(253, 185, 18, 0.08);
+    }
+
+    .score-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .score-value {
+      font-size: 30px;
+      font-weight: 900;
+      color: #FFFFFF;
+      line-height: 1.05;
+    }
+
+    .score-box.best .score-value {
+      color: var(--gs-yellow);
+    }
+
+    .new-record-pill {
+      display: inline-block;
+      margin-top: 4px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--gs-red);
+      color: #FFFFFF;
+      font-size: 10px;
+      font-weight: 800;
+    }
+
+    .rank-box {
+      background: linear-gradient(135deg, rgba(169, 4, 50, 0.35), rgba(253, 185, 18, 0.14));
+      border: 1px solid rgba(253, 185, 18, 0.45);
+      border-radius: 14px;
+      padding: 10px 12px;
+      margin-bottom: 16px;
+    }
+
+    .rank-caption {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 2px;
+    }
+
+    .rank-title {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--gs-yellow);
+      line-height: 1.25;
+    }
+
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .btn {
+      width: 100%;
+      border: none;
+      border-radius: 13px;
+      padding: 13px 16px;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 0.12s ease, filter 0.15s ease, opacity 0.2s ease;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--gs-yellow) 0%, #E39B00 100%);
+      color: #21070E;
+      box-shadow: 0 8px 20px rgba(253, 185, 18, 0.3);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      filter: brightness(1.06);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+      filter: grayscale(0.3);
+    }
+
+    .btn-secondary {
+      background: rgba(169, 4, 50, 0.85);
+      color: #FFFFFF;
+      border: 1px solid rgba(253, 185, 18, 0.45);
+    }
+
+    .btn-secondary:hover {
+      background: var(--gs-red);
+    }
+
+    .btn-home {
+      background: rgba(255, 255, 255, 0.08);
+      color: #FFF7DF;
+      border: 1px solid rgba(253, 185, 18, 0.4);
+    }
+
+    .btn-home:hover {
+      background: rgba(253, 185, 18, 0.18);
+      border-color: var(--gs-yellow);
+    }
+
+    .start-btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .btn-auto-start {
+      padding: 10px 10px;
+      font-size: 12.5px;
+      background: rgba(253, 185, 18, 0.14);
+      color: var(--gs-yellow);
+      border: 1.5px solid rgba(253, 185, 18, 0.65);
+    }
+
+    .btn-auto-start:hover {
+      background: rgba(253, 185, 18, 0.24);
+    }
+
+    .btn-howto {
+      padding: 10px 10px;
+      font-size: 12.5px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #FFF7DF;
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+    }
+
+    .btn-howto:hover {
+      background: rgba(253, 185, 18, 0.18);
+      border-color: var(--gs-yellow);
+    }
+
+    /* Nasıl Oynanır Modalı */
+    .howto-card {
+      max-width: 400px;
+      padding: 18px 16px 16px;
+      text-align: left;
+    }
+
+    .howto-list {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      margin-bottom: 14px;
+    }
+
+    .howto-section {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 12px;
+      padding: 9px 11px;
+      font-size: 12px;
+      line-height: 1.42;
+      color: var(--text-muted);
+    }
+
+    .howto-section-title {
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--gs-yellow);
+      margin-bottom: 3px;
+    }
+
+    .howto-section strong {
+      color: #FFFFFF;
+    }
+
+    /* Otomod Alt Detay Tanıtım Çubuğu (Su katmanı üzerinde, oyunu kapatmaz) */
+    .showcase-bar {
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      bottom: max(8px, env(safe-area-inset-bottom));
+      z-index: 12;
+      pointer-events: none;
+      background: rgba(6, 12, 24, 0.86);
+      border: 1.5px solid rgba(253, 185, 18, 0.55);
+      border-radius: 14px;
+      padding: 8px 11px;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+      opacity: 0;
+      transform: translateY(10px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .showcase-bar.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .showcase-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 3px;
+    }
+
+    .showcase-title {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--gs-yellow);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .showcase-meta {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #FFD3D8;
+      background: rgba(169, 4, 50, 0.55);
+      padding: 2px 7px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+
+    .showcase-desc {
+      font-size: 11px;
+      line-height: 1.32;
+      color: #E8EEF9;
+    }
+
+    /* Kopyalandı Bildirim Rozeti */
+    .copy-toast {
+      position: absolute;
+      left: 50%;
+      bottom: 18px;
+      transform: translate(-50%, 16px);
+      background: #132542;
+      color: var(--gs-yellow);
+      border: 1.5px solid var(--gs-yellow);
+      border-radius: 999px;
+      padding: 8px 16px;
+      font-size: 13px;
+      font-weight: 800;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 30;
+    }
+
+    .copy-toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+  </style>
+</head>
+<body>
+  <div class="stage-wrapper">
+    <div class="game-shell" id="gameShell">
+      <canvas id="gameCanvas" aria-label="Sarıyer Firarisi: Aslan Boğaz'da Oyun Alanı"></canvas>
+
+      <!-- Üst HUD -->
+      <div class="hud-top">
+        <div class="hud-left">
+          <div class="roar-meter" id="roarMeter" aria-label="Kükreme Barı">
+            <div class="roar-meter-track">
+              <div class="roar-meter-fill" id="roarMeterFill"></div>
+              <div class="roar-meter-text" id="roarMeterText">🦁 %0</div>
+            </div>
+          </div>
+          <div id="activeBuffs" style="display:flex; flex-direction:column; gap:5px;"></div>
+        </div>
+        <div class="hud-score" id="hudScore">0</div>
+        <div class="hud-right">
+          <button class="home-btn" id="homeBtnHud" type="button" style="display:none" aria-label="Ana Sayfaya Dön" title="Ana Sayfaya Dön">🏠</button>
+          <button class="auto-btn" id="autoBtn" type="button" aria-label="Otomod Aç / Kapat" title="Otomod Aç / Kapat (A)">
+            <span class="auto-dot" aria-hidden="true"></span>
+            <span id="autoBtnLabel">Otomod</span>
+          </button>
+          <button class="mute-btn" id="muteBtn" type="button" aria-label="Sesi Aç / Kapat" title="Sesi Aç / Kapat">
+            <svg id="muteIconOn" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 10v4h4l5 5V5L7 10H3zm13.5 2c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
+            </svg>
+            <svg id="muteIconOff" viewBox="0 0 24 24" style="display:none" aria-hidden="true">
+              <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Başlangıç Ekranı -->
+      <div class="overlay" id="startOverlay">
+        <div class="card">
+          <div class="badge-tag">Sarıyer Son Dakika • Firar</div>
+          <h1 class="game-title">Sarıyer Firarisi</h1>
+          <div class="game-subtitle">Aslan Boğaz'da</div>
+          <div class="start-prompt">Başlamak için Tıkla veya Boşluk Tuşuna Bas</div>
+          <div class="start-btn-row">
+            <button class="btn btn-auto-start" id="autoStartBtn" type="button">🤖 Otomod İzle</button>
+            <button class="btn btn-howto" id="howToPlayBtn" type="button">❓ Nasıl Oynanır?</button>
+          </div>
+
+          <div class="bonus-legend">
+            <div class="bonus-item">
+              <span class="bonus-dot">⚽</span>
+              <span><strong>Futbol Topu (+3):</strong> 4 sn Alev Modu • +%35 Kükreme</span>
+            </div>
+            <div class="bonus-item">
+              <span class="bonus-dot">🥐</span>
+              <span><strong>Sarıyer Böreği (+2):</strong> 3 sn süzülüş • +%25 Kükreme • +1 🥐</span>
+            </div>
+            <div class="bonus-item">
+              <span class="bonus-dot">🏆</span>
+              <span><strong>Şampiyonluk Kupası (+5):</strong> 4 Yıldız konfetisi (5 kombo = Ateş!)</span>
+            </div>
+          </div>
+
+          <div class="record-strip">
+            <span>🏅 En Yüksek Rekor:</span>
+            <span id="startBestScore">0</span>
+          </div>
+
+          <div class="economy-row">
+            <div class="borek-balance-pill">
+              <span>🥐 Toplam Börek:</span>
+              <span id="startBorekCount">0</span>
+            </div>
+            <button class="btn btn-costumes" id="costumesBtn" type="button">🥐 Kostümler</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Kostüm Seçim Modalı -->
+      <div class="overlay hidden" id="costumesOverlay">
+        <div class="card costumes-card">
+          <div class="modal-head">
+            <h2 class="modal-title">🦁 Aslan Kostümleri</h2>
+            <button class="modal-close" id="closeCostumesBtn" type="button" aria-label="Kapat">✕</button>
+          </div>
+          <div class="modal-balance">
+            <span>🥐 Biriken Börek:</span>
+            <span id="modalBorekCount">0</span>
+          </div>
+          <div class="costumes-grid" id="costumesGrid"></div>
+          <button class="btn btn-secondary" id="costumesDoneBtn" type="button">Hazırım, Geri Dön</button>
+        </div>
+      </div>
+
+      <!-- Nasıl Oynanır Modalı -->
+      <div class="overlay hidden" id="howToPlayOverlay">
+        <div class="card howto-card">
+          <div class="modal-head">
+            <h2 class="modal-title">📖 Nasıl Oynanır?</h2>
+            <button class="modal-close" id="closeHowToBtn" type="button" aria-label="Kapat">✕</button>
+          </div>
+
+          <div class="howto-list">
+            <div class="howto-section">
+              <div class="howto-section-title">🦁 Hikaye & Amaç</div>
+              Zekeriyaköy'den firar eden Aslan'ı Belgrad Ormanı ve Sarıyer Boğaz hattındaki engellerden geçirerek <strong>Rams Park</strong> gece maçına ulaştır!
+            </div>
+
+            <div class="howto-section">
+              <div class="howto-section-title">🎮 Kontroller</div>
+              <strong>Zıpla:</strong> Boşluk, Yukarı Ok, Sol Tık veya Ekrana Dokun.<br>
+              <strong>Kükreme (Dash):</strong> Bar %100 dolunca masaüstünde <strong>Shift / Sağ Tık</strong>, mobilde <strong>Çift Dokunuş</strong> (veya sağ alttaki <strong>Kükre!</strong> butonu). 2 sn dokunulmaz olursun ve engelleri parçalayarak <strong>+2 Puan</strong> kazanırsın!
+            </div>
+
+            <div class="howto-section">
+              <div class="howto-section-title">🗺️ Bölgeler, Engeller & Boss</div>
+              <strong>0–10:</strong> Zekeriyaköy & Belgrad • <strong>10–25:</strong> Sarıyer Sahil & YSS Köprüsü • <strong>25+:</strong> Rams Park.<br>
+              Skor <strong>8+</strong> olunca Haber Droneları ve Boğaz Martıları çıkar. Skor <strong>30</strong>'da dev <strong>Canlı Yayın Helikopteri</strong> gelir; 3 Altın Futbol Topu toplayıp helikopteri kaçırarak <strong>+10 Bonus</strong> kap!
+            </div>
+
+            <div class="howto-section">
+              <div class="howto-section-title">🔥 Şampiyonluk Ateşi & Börek Ekonomisi</div>
+              Hiç bonus kaçırmadan art arda <strong>5 obje</strong> toplarsan 5 sn boyunca <strong>Şampiyonluk Ateşi</strong> yanar ve çarptığın engelleri parçalarsın. Topladığın Sarıyer börekleriyle <strong>🥐 Kostümler</strong> bölümünden yeni aslan görünümleri açabilirsin!
+            </div>
+          </div>
+
+          <button class="btn btn-primary" id="howToDoneBtn" type="button">Anladım, Haydi Başlayalım!</button>
+        </div>
+      </div>
+
+      <!-- Oyun Sonu Kartı -->
+      <div class="overlay hidden" id="gameOverOverlay">
+        <div class="card">
+          <div class="badge-tag" id="gameOverReason">Boğaz Hattı Operasyonu</div>
+          <h2 class="game-title" style="font-size:24px; margin-bottom:2px;">Firar Sona Erdi!</h2>
+
+          <div class="score-grid">
+            <div class="score-box">
+              <div class="score-label">Skorun</div>
+              <div class="score-value" id="finalScore">0</div>
+            </div>
+            <div class="score-box best">
+              <div class="score-label">En Yüksek</div>
+              <div class="score-value" id="bestScore">0</div>
+              <div class="new-record-pill" id="newRecordBadge" style="display:none;">YENİ REKOR!</div>
+            </div>
+          </div>
+
+          <div class="rank-box">
+            <div class="rank-caption">Rütben</div>
+            <div class="rank-title" id="rankTitle">-</div>
+          </div>
+
+          <div class="actions">
+            <button class="btn btn-primary" id="restartBtn" type="button" disabled>Tekrar Oyna</button>
+            <button class="btn btn-secondary" id="copyBtn" type="button">Skoru Kopyala</button>
+            <button class="btn btn-home" id="gameOverHomeBtn" type="button">🏠 Ana Sayfaya Dön</button>
+          </div>
+        </div>
+      </div>
+
+      <button class="roar-action-btn" id="roarBtn" type="button" title="Kükreme Yeteneği (Shift / Sağ Tık)">🦁 Kükre!</button>
+
+      <div class="showcase-bar" id="showcaseBar" aria-live="polite">
+        <div class="showcase-head">
+          <span class="showcase-title" id="showcaseTitle">Otomod Aktif</span>
+          <span class="showcase-meta" id="showcaseMeta">Hız: 166 px/s</span>
+        </div>
+        <div class="showcase-desc" id="showcaseDesc">Aslan kendi uçuyor ve oyun mekaniklerini gösteriyor.</div>
+      </div>
+
+      <div class="copy-toast" id="copyToast">Kopyalandı!</div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      /* =======================================================================
+         1. SABİTLER VE OYUN AYARLARI
+         ======================================================================= */
+      let LOGICAL_W = 420;
+      const LOGICAL_H = 720;
+      const WATER_HEIGHT = 76;
+      const PLAYABLE_BOTTOM = LOGICAL_H - WATER_HEIGHT;
+
+      const COLORS = {
+        yellow: "#FDB912",
+        yellowBright: "#FFE066",
+        yellowDeep: "#D88C00",
+        red: "#A90432",
+        redBright: "#E3194F",
+        redDark: "#69001E",
+        policeRed: "#FF1E3C",
+        policeBlue: "#268BFF",
+        waterDeep: "#041226",
+        waterMid: "#092242",
+        waterFoam: "rgba(253, 185, 18, 0.28)"
+      };
+
+      const STORAGE_KEY_BEST = "sariyer_firarisi_best_v1";
+      const STORAGE_KEY_MUTE = "sariyer_firarisi_muted_v1";
+      const STORAGE_KEY_BOREK = "sariyer_firarisi_borek_v1";
+      const STORAGE_KEY_SKINS = "sariyer_firarisi_unlocked_skins_v1";
+      const STORAGE_KEY_SELECTED_SKIN = "sariyer_firarisi_selected_skin_v1";
+
+      // Fizik & Denge Sabitleri (deltaTime tabanlı: piksel/saniye)
+      const BASE_GRAVITY = 1320;      // px / s^2
+      const JUMP_VELOCITY = -435;     // px / s
+      const MAX_FALL_SPEED = 620;     // px / s
+      const BASE_SCROLL_SPEED = 166;  // px / s
+      const MAX_SCROLL_SPEED = 248;   // px / s
+      const SPEED_GROWTH_PER_PT = 1.45;
+
+      const PILLAR_WIDTH = 66;
+      const PILLAR_SPACING = 236;
+      const BASE_GAP = 168;
+      const MIN_GAP = 136;
+
+      /* =======================================================================
+         2. DOM ELEMANLARI VE CANVAS KURULUMU
+         ======================================================================= */
+      const gameShell = document.getElementById("gameShell");
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d");
+
+      const hudScore = document.getElementById("hudScore");
+      const activeBuffsEl = document.getElementById("activeBuffs");
+      const roarMeterEl = document.getElementById("roarMeter");
+      const roarMeterFill = document.getElementById("roarMeterFill");
+      const roarMeterText = document.getElementById("roarMeterText");
+      const roarBtn = document.getElementById("roarBtn");
+      const autoBtn = document.getElementById("autoBtn");
+      const homeBtnHud = document.getElementById("homeBtnHud");
+      const autoBtnLabel = document.getElementById("autoBtnLabel");
+      const autoStartBtn = document.getElementById("autoStartBtn");
+      const muteBtn = document.getElementById("muteBtn");
+      const muteIconOn = document.getElementById("muteIconOn");
+      const muteIconOff = document.getElementById("muteIconOff");
+
+      const showcaseBar = document.getElementById("showcaseBar");
+      const showcaseTitle = document.getElementById("showcaseTitle");
+      const showcaseMeta = document.getElementById("showcaseMeta");
+      const showcaseDesc = document.getElementById("showcaseDesc");
+
+      const startOverlay = document.getElementById("startOverlay");
+      const startBestScoreEl = document.getElementById("startBestScore");
+      const startBorekCountEl = document.getElementById("startBorekCount");
+      const costumesBtn = document.getElementById("costumesBtn");
+      const howToPlayBtn = document.getElementById("howToPlayBtn");
+
+      const costumesOverlay = document.getElementById("costumesOverlay");
+      const closeCostumesBtn = document.getElementById("closeCostumesBtn");
+      const costumesDoneBtn = document.getElementById("costumesDoneBtn");
+      const modalBorekCountEl = document.getElementById("modalBorekCount");
+      const costumesGridEl = document.getElementById("costumesGrid");
+
+      const howToPlayOverlay = document.getElementById("howToPlayOverlay");
+      const closeHowToBtn = document.getElementById("closeHowToBtn");
+      const howToDoneBtn = document.getElementById("howToDoneBtn");
+
+      const gameOverOverlay = document.getElementById("gameOverOverlay");
+      const gameOverReasonEl = document.getElementById("gameOverReason");
+      const finalScoreEl = document.getElementById("finalScore");
+      const bestScoreEl = document.getElementById("bestScore");
+      const newRecordBadge = document.getElementById("newRecordBadge");
+      const rankTitleEl = document.getElementById("rankTitle");
+      const restartBtn = document.getElementById("restartBtn");
+      const copyBtn = document.getElementById("copyBtn");
+      const gameOverHomeBtn = document.getElementById("gameOverHomeBtn");
+      const copyToast = document.getElementById("copyToast");
+
+      function getBaseLionX() {
+        return Math.max(112, Math.min(200, Math.round(LOGICAL_W * 0.22)));
+      }
+
+      function resizeCanvas() {
+        const rect = gameShell.getBoundingClientRect ? gameShell.getBoundingClientRect() : null;
+        const w = rect && rect.width ? rect.width : 420;
+        const h = rect && rect.height ? rect.height : 720;
+        // Masaüstü geniş ekranlarda Canvas mantıksal genişliğini orantılı büyüt; mobilde 420 tabanını koru
+        LOGICAL_W = w >= 540
+          ? Math.max(420, Math.min(1120, Math.round(LOGICAL_H * (w / h))))
+          : 420;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        canvas.width = Math.round(LOGICAL_W * dpr);
+        canvas.height = Math.round(LOGICAL_H * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        boss.targetX = LOGICAL_W - 92;
+        if (gameState === STATE.READY) {
+          lion.x = getBaseLionX();
+        }
+      }
+
+      /* =======================================================================
+         3. WEB AUDIO API SES SENTEZLEYİCİ (HARİCİ DOSYA YOK)
+         ======================================================================= */
+      const SoundEngine = (() => {
+        let audioCtx = null;
+        let muted = localStorage.getItem(STORAGE_KEY_MUTE) === "1";
+        let clapBuffer = null;
+
+        function ensureContext() {
+          if (muted) return null;
+          if (!audioCtx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return null;
+            audioCtx = new Ctx();
+          }
+          if (audioCtx.state === "suspended") {
+            audioCtx.resume().catch(() => {});
+          }
+          return audioCtx;
+        }
+
+        function getClapBuffer(ac) {
+          if (clapBuffer && clapBuffer.sampleRate === ac.sampleRate) return clapBuffer;
+          const len = Math.floor(ac.sampleRate * 0.14);
+          const buf = ac.createBuffer(1, len, ac.sampleRate);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < len; i++) {
+            // Çoklu tribün alkış dokusu için hızlı zarflı beyaz gürültü
+            const env = Math.exp(-i / (len * 0.28));
+            data[i] = (Math.random() * 2 - 1) * env;
+          }
+          clapBuffer = buf;
+          return clapBuffer;
+        }
+
+        function updateMuteUI() {
+          muteIconOn.style.display = muted ? "none" : "block";
+          muteIconOff.style.display = muted ? "block" : "none";
+        }
+
+        function toggleMute() {
+          muted = !muted;
+          localStorage.setItem(STORAGE_KEY_MUTE, muted ? "1" : "0");
+          updateMuteUI();
+          if (!muted) ensureContext();
+        }
+
+        // Zıplama: Tok, kısa bir aslan kükremesi/vuruş tınısı
+        function playJump() {
+          const ac = ensureContext();
+          if (!ac) return;
+          const now = ac.currentTime;
+
+          // Gövde vuruşu (triangle + sawtooth karışımı)
+          const osc = ac.createOscillator();
+          const osc2 = ac.createOscillator();
+          const filter = ac.createBiquadFilter();
+          const gain = ac.createGain();
+
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(165, now);
+          osc.frequency.exponentialRampToValueAtTime(92, now + 0.13);
+
+          osc2.type = "triangle";
+          osc2.frequency.setValueAtTime(220, now);
+          osc2.frequency.exponentialRampToValueAtTime(135, now + 0.11);
+
+          filter.type = "lowpass";
+          filter.frequency.setValueAtTime(680, now);
+          filter.frequency.exponentialRampToValueAtTime(260, now + 0.14);
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.18, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+
+          osc.connect(filter);
+          osc2.connect(filter);
+          filter.connect(gain);
+          gain.connect(ac.destination);
+
+          osc.start(now);
+          osc2.start(now);
+          osc.stop(now + 0.16);
+          osc2.stop(now + 0.16);
+        }
+
+        // Skor alma: Temiz, yükselen zil / tribün tınısı
+        function playScore() {
+          const ac = ensureContext();
+          if (!ac) return;
+          const now = ac.currentTime;
+
+          const notes = [659.25, 987.77]; // Mi5 -> Si5
+          notes.forEach((freq, idx) => {
+            const start = now + idx * 0.055;
+            const osc = ac.createOscillator();
+            const gain = ac.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(freq, start);
+
+            gain.gain.setValueAtTime(0.001, start);
+            gain.gain.linearRampToValueAtTime(0.13, start + 0.01);
+            gain.gain.exponentialRampToValueAtTime(0.001, start + 0.19);
+
+            osc.connect(gain);
+            gain.connect(ac.destination);
+            osc.start(start);
+            osc.stop(start + 0.2);
+          });
+        }
+
+        // Bonus alma: Parlak, enerjik arpej
+        function playBonus(isGrand = false) {
+          const ac = ensureContext();
+          if (!ac) return;
+          const now = ac.currentTime;
+          const arp = isGrand
+            ? [523.25, 659.25, 783.99, 1046.5, 1318.5]
+            : [523.25, 659.25, 783.99, 1046.5];
+
+          arp.forEach((freq, idx) => {
+            const start = now + idx * 0.05;
+            const osc = ac.createOscillator();
+            const gain = ac.createGain();
+            osc.type = idx === arp.length - 1 ? "triangle" : "sine";
+            osc.frequency.setValueAtTime(freq, start);
+
+            gain.gain.setValueAtTime(0.001, start);
+            gain.gain.linearRampToValueAtTime(0.14, start + 0.01);
+            gain.gain.exponentialRampToValueAtTime(0.001, start + 0.24);
+
+            osc.connect(gain);
+            gain.connect(ac.destination);
+            osc.start(start);
+            osc.stop(start + 0.25);
+          });
+        }
+
+        // Çarpma / Yanma: Düşük frekanslı darbe + gürültü
+        function playCrash(waterSplash = false) {
+          const ac = ensureContext();
+          if (!ac) return;
+          const now = ac.currentTime;
+
+          // Darbe osilatörü
+          const osc = ac.createOscillator();
+          const gain = ac.createGain();
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(waterSplash ? 140 : 185, now);
+          osc.frequency.exponentialRampToValueAtTime(38, now + 0.34);
+
+          gain.gain.setValueAtTime(0.24, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+
+          osc.connect(gain);
+          gain.connect(ac.destination);
+          osc.start(now);
+          osc.stop(now + 0.37);
+
+          // Kısa gürültü patlaması (çarpma / su sıçraması dokusu)
+          const bufferSize = Math.floor(ac.sampleRate * 0.22);
+          const buffer = ac.createBuffer(1, bufferSize, ac.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.35));
+          }
+
+          const noise = ac.createBufferSource();
+          noise.buffer = buffer;
+
+          const filter = ac.createBiquadFilter();
+          filter.type = waterSplash ? "bandpass" : "lowpass";
+          filter.frequency.setValueAtTime(waterSplash ? 520 : 320, now);
+
+          const nGain = ac.createGain();
+          nGain.gain.setValueAtTime(0.22, now);
+          nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+
+          noise.connect(filter);
+          filter.connect(nGain);
+          nGain.connect(ac.destination);
+          noise.start(now);
+        }
+
+        // Kükreme (Dash): Güçlü aslan kükremesi + şok dalgası patlaması
+        function playRoar() {
+          const ac = ensureContext();
+          if (!ac) return;
+          const now = ac.currentTime;
+
+          const osc1 = ac.createOscillator();
+          const osc2 = ac.createOscillator();
+          const filter = ac.createBiquadFilter();
+          const gain = ac.createGain();
+
+          osc1.type = "sawtooth";
+          osc1.frequency.setValueAtTime(145, now);
+          osc1.frequency.linearRampToValueAtTime(180, now + 0.09);
+          osc1.frequency.exponentialRampToValueAtTime(58, now + 0.55);
+
+          osc2.type = "square";
+          osc2.frequency.setValueAtTime(72, now);
+          osc2.frequency.exponentialRampToValueAtTime(38, now + 0.55);
+
+          filter.type = "lowpass";
+          filter.frequency.setValueAtTime(950, now);
+          filter.frequency.exponentialRampToValueAtTime(240, now + 0.55);
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.26, now + 0.04);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+
+          osc1.connect(filter);
+          osc2.connect(filter);
+          filter.connect(gain);
+          gain.connect(ac.destination);
+          osc1.start(now);
+          osc2.start(now);
+          osc1.stop(now + 0.6);
+          osc2.stop(now + 0.6);
+
+          // Kükreme hırıltı gürültüsü
+          const buf = getClapBuffer(ac);
+          const noise = ac.createBufferSource();
+          noise.buffer = buf;
+          const nFilter = ac.createBiquadFilter();
+          nFilter.type = "bandpass";
+          nFilter.frequency.setValueAtTime(420, now);
+          nFilter.Q.value = 1.4;
+          const nGain = ac.createGain();
+          nGain.gain.setValueAtTime(0.18, now);
+          nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+          noise.connect(nFilter);
+          nFilter.connect(nGain);
+          nGain.connect(ac.destination);
+          noise.start(now);
+        }
+
+        // Engel Parçalama Sesi (Kükreme / Fever Mode)
+        function playSmash() {
+          const ac = ensureContext();
+          if (!ac) return;
+          const now = ac.currentTime;
+
+          const osc = ac.createOscillator();
+          const gain = ac.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(240, now);
+          osc.frequency.exponentialRampToValueAtTime(62, now + 0.16);
+          gain.gain.setValueAtTime(0.22, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+          osc.connect(gain);
+          gain.connect(ac.destination);
+          osc.start(now);
+          osc.stop(now + 0.18);
+
+          const noise = ac.createBufferSource();
+          noise.buffer = getClapBuffer(ac);
+          const filter = ac.createBiquadFilter();
+          filter.type = "highpass";
+          filter.frequency.setValueAtTime(650, now);
+          const nGain = ac.createGain();
+          nGain.gain.setValueAtTime(0.16, now);
+          nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+          noise.connect(filter);
+          filter.connect(nGain);
+          nGain.connect(ac.destination);
+          noise.start(now);
+        }
+
+        // Boss'a fırlatılan Sarı-Kırmızı Ses Dalgası
+        function playSoundWave() {
+          const ac = ensureContext();
+          if (!ac) return;
+          const now = ac.currentTime;
+          const osc = ac.createOscillator();
+          const gain = ac.createGain();
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(280, now);
+          osc.frequency.exponentialRampToValueAtTime(620, now + 0.14);
+          osc.frequency.exponentialRampToValueAtTime(190, now + 0.28);
+
+          const filter = ac.createBiquadFilter();
+          filter.type = "bandpass";
+          filter.frequency.setValueAtTime(850, now);
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.2, now + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(ac.destination);
+          osc.start(now);
+          osc.stop(now + 0.31);
+        }
+
+        // Dinamik Tribün Davulu Ritmi (güm - güm - alkış - [ara/coşku])
+        function playRhythmStep(step, energy, isFever) {
+          const ac = ensureContext();
+          if (!ac) return;
+          const now = ac.currentTime + 0.015;
+          const stepMod = step % 4;
+
+          if (stepMod === 0 || stepMod === 1) {
+            // "GÜM" — Derin tribün davulu
+            const kick = ac.createOscillator();
+            const kGain = ac.createGain();
+            kick.type = "sine";
+            const startFreq = stepMod === 0 ? 112 + energy * 16 : 98 + energy * 14;
+            kick.frequency.setValueAtTime(startFreq, now);
+            kick.frequency.exponentialRampToValueAtTime(40, now + 0.13);
+
+            const vol = (0.06 + energy * 0.055) * (isFever ? 1.28 : 1.0);
+            kGain.gain.setValueAtTime(0.001, now);
+            kGain.gain.linearRampToValueAtTime(vol, now + 0.008);
+            kGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+            kick.connect(kGain);
+            kGain.connect(ac.destination);
+            kick.start(now);
+            kick.stop(now + 0.17);
+          } else if (stepMod === 2 || (isFever && stepMod === 3)) {
+            // "ALKIŞ" — Tribün alkışı (bandpass gürültü)
+            const clap = ac.createBufferSource();
+            clap.buffer = getClapBuffer(ac);
+            const filter = ac.createBiquadFilter();
+            filter.type = "bandpass";
+            filter.frequency.setValueAtTime(1350 + energy * 450, now);
+            filter.Q.value = 1.1;
+
+            const cGain = ac.createGain();
+            const vol = (0.032 + energy * 0.045) * (isFever ? 1.35 : 1.0);
+            cGain.gain.setValueAtTime(0.001, now);
+            cGain.gain.linearRampToValueAtTime(vol, now + 0.006);
+            cGain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+
+            clap.connect(filter);
+            filter.connect(cGain);
+            cGain.connect(ac.destination);
+            clap.start(now);
+          }
+        }
+
+        updateMuteUI();
+        return {
+          toggleMute,
+          playJump,
+          playScore,
+          playBonus,
+          playCrash,
+          playRoar,
+          playSmash,
+          playSoundWave,
+          playRhythmStep
+        };
+      })();
+
+      /* =======================================================================
+         4. OYUN DURUMU VE VARLIKLAR
+         ======================================================================= */
+      const STATE = {
+        READY: "ready",
+        PLAYING: "playing",
+        GAMEOVER: "gameover"
+      };
+
+      let gameState = STATE.READY;
+      let score = 0;
+      let bestScore = parseInt(localStorage.getItem(STORAGE_KEY_BEST) || "0", 10) || 0;
+      let elapsedTime = 0;
+      let skyPhase = 0; // 0: Gün batımı -> 1: Gece geçişi
+      let screenShake = 0;
+      let flashAlpha = 0;
+      let gameOverLockUntil = 0;
+      let lastCrashReason = "Köprü Direğine Çarptı";
+
+      // Dinamik Harita Geçiş Ağırlıkları (0-10: Zekeriyaköy/Belgrad, 10-25: Sarıyer/YSS, 25+: Rams Park)
+      const mapWeights = { z1: 1, z2: 0, z3: 0 };
+
+      // Börek Ekonomisi & Kostüm Sistemi (localStorage kalıcı)
+      const COSTUMES = [
+        { id: "classic", name: "Klasik Firari Aslan", price: 0 },
+        { id: "sunglasses", name: "Güneş Gözlüklü Boğaz Aslanı", price: 15 },
+        { id: "scarf", name: "Sarı-Kırmızı Atkılı Taraftar Aslan", price: 35 },
+        { id: "king", name: "Taçlı Kral Aslan", price: 75 }
+      ];
+      let borekBalance = parseInt(localStorage.getItem(STORAGE_KEY_BOREK) || "0", 10) || 0;
+      let unlockedSkins = (() => {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY_SKINS) || '["classic"]');
+          return Array.isArray(parsed) && parsed.length ? parsed : ["classic"];
+        } catch {
+          return ["classic"];
+        }
+      })();
+      if (!unlockedSkins.includes("classic")) unlockedSkins.unshift("classic");
+      let selectedSkin = localStorage.getItem(STORAGE_KEY_SELECTED_SKIN) || "classic";
+      if (!unlockedSkins.includes(selectedSkin)) selectedSkin = "classic";
+
+      // Aktif bonus sayaçları (saniye)
+      let flameTimer = 0;  // Futbol topu -> 4 sn
+      let borekTimer = 0;  // Sarıyer böreği -> 3 sn
+
+      // Kükreme (Dash) Yeteneği
+      let roarCharge = 0;  // 0..100
+      let roarTimer = 0;   // 2 sn aktif dash & dokunulmazlık
+      let lastTapTime = 0; // Mobil çift dokunuş algılama
+
+      // Kombo & Şampiyonluk Ateşi (Fever Mode)
+      let bonusCombo = 0;  // Art arda kaçırmadan toplanan bonus (5 olunca Fever)
+      let feverTimer = 0;  // 5 sn Şampiyonluk Ateşi
+      let rhythmTimer = 0; // Tribün davulu ritim sayacı
+      let rhythmStep = 0;
+
+      // 30. Puan Boss Savaşı: Canlı Yayın Helikopteri
+      let bossTriggered = false;
+      let bossState = "idle"; // "idle" | "entering" | "fighting" | "fleeing"
+      let bossDefeated = false;
+      let bossHits = 0;
+      let bossNextBallTimer = 0;
+      let bossNetTimer = 0;
+      let bossBeamTimer = 0;
+      const boss = {
+        x: LOGICAL_W + 130,
+        y: 230,
+        targetX: LOGICAL_W - 86,
+        vy: 0,
+        rotorPhase: 0,
+        hitFlash: 0,
+        smokeTimer: 0
+      };
+
+      // Otomod (Otomatik Oynayış & Oyun Detayları Tanıtım Modu)
+      let autoMode = false;
+      let usedAutoThisRun = false;
+      let autoJumpCooldown = 0;
+      let autoRestartTimeout = null;
+      let showcaseIndex = 0;
+      let showcaseTimer = 0;
+
+      const SHOWCASE_ITEMS = [
+        {
+          title: "🎨 Vektör Aslan & Kostümler",
+          desc: "Toplanan böreklerle Güneş Gözlüklü, Atkılı veya Taçlı Kral Aslan kostümleri kalıcı olarak açılır."
+        },
+        {
+          title: "🗺️ 3 Aşamalı Dinamik Harita",
+          desc: "0–10 Zekeriyaköy & Belgrad, 10–25 Sarıyer Sahil & YSS Köprüsü, 25+ Rams Park Gece Maçı!"
+        },
+        {
+          title: "🦁 Kükreme (Dash) & Şok Dalgası",
+          desc: "Top (%35) ve Börek (%25) ile barı doldur; Shift/Sağ Tık ile 2 sn dokunulmazlık ve +2 parçalama!"
+        },
+        {
+          title: "🚁 Haber Droneları, Martılar & Boss",
+          desc: "Skor 8+ hareketli engeller, Skor 30'da dev Canlı Yayın Helikopteri Boss Savaşı başlar!"
+        },
+        {
+          title: "🔥 5 Kombo: Şampiyonluk Ateşi",
+          desc: "Art arda 5 bonus toplayınca 5 sn projektörler yanar, tribün ritmi coşar ve engeller parçalanır!"
+        },
+        {
+          title: "🥁 Dinamik Tribün Ritmi",
+          desc: "Skor ve kombo arttıkça Web Audio API tribün davulu (güm-güm-alkış) temposu yükselir."
+        }
+      ];
+
+      // Aslan nesnesi
+      const lion = {
+        x: 112,
+        y: 310,
+        vy: 0,
+        rotation: 0,
+        hitRadius: 17,
+        manePulse: 0,
+        trailTimer: 0
+      };
+
+      // Sahne listeleri
+      let pillars = [];
+      let bonuses = [];
+      let movingObstacles = []; // Haber Droneları & Boğaz Martıları
+      let bossNets = [];        // Helikopter yakalama ağları
+      let bossBeams = [];       // Helikopter projektör huzmeleri
+      let goldenBalls = [];     // Boss savaşı 3 Altın Futbol Topu
+      let soundWaves = [];      // Aslanın helikoptere attığı sarı-kırmızı ses dalgaları
+      let shockwaves = [];      // Kükreme şok dalgası halkaları
+      let stadiumFlares = [];   // Rams Park meşale dumanları
+      let stadiumConfetti = Array.from({ length: 48 }, (_, i) => ({
+        x: (i * 47) % 1120,
+        y: (i * 63) % PLAYABLE_BOTTOM,
+        speed: 28 + (i % 5) * 11,
+        sway: i * 0.7,
+        size: 3.5 + (i % 3) * 1.3,
+        color: i % 2 === 0 ? COLORS.yellow : COLORS.redBright
+      }));
+      let particles = [];
+      let confetti = [];
+      let floatingTexts = [];
+
+      // Arka plan yıldızları (statik koordinat, dinamik parıltı)
+      const stars = Array.from({ length: 96 }, (_, i) => ({
+        x: ((i * 97) % 1120),
+        y: 18 + ((i * 41) % 270),
+        r: (i % 3 === 0) ? 1.8 : 1.1,
+        phase: i * 0.9,
+        speed: 1.4 + (i % 4) * 0.6
+      }));
+
+      // Parallax kaydırma ofsetleri
+      const parallax = {
+        forest: 0,
+        fence: 0,
+        city: 0,
+        water: 0
+      };
+
+      startBestScoreEl.textContent = String(bestScore);
+      startBorekCountEl.textContent = String(borekBalance);
+
+      /* =======================================================================
+         5. YARDIMCI FONKSİYONLAR (RENK GEÇİŞİ, RÜTBE, PARTİKÜLLER)
+         ======================================================================= */
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function lerpRGB(c1, c2, t) {
+        const r = Math.round(lerp(c1[0], c2[0], t));
+        const g = Math.round(lerp(c1[1], c2[1], t));
+        const b = Math.round(lerp(c1[2], c2[2], t));
+        return `rgb(${r}, ${g}, ${b})`;
+      }
+
+      function getRankForScore(pts) {
+        if (pts <= 5) return "Zekeriyaköy Bahçesinden Çıkamadı";
+        if (pts <= 15) return "Maslak Trafiğine Takıldı";
+        if (pts <= 30) return "Boğaz Hattında Firarda";
+        return "Rams Park'ın Gerçek Aslanı";
+      }
+
+      function addFloatingText(x, y, text, color) {
+        floatingTexts.push({
+          x,
+          y,
+          text,
+          color,
+          life: 1.0,
+          maxLife: 1.0
+        });
+      }
+
+      function spawnTrailParticle() {
+        const isFlame = flameTimer > 0;
+        const useYellow = Math.random() < 0.55;
+        particles.push({
+          x: lion.x - 18 + (Math.random() * 6 - 3),
+          y: lion.y + (Math.random() * 14 - 7),
+          vx: -65 - Math.random() * 55,
+          vy: (Math.random() - 0.5) * (isFlame ? 95 : 40),
+          radius: isFlame ? 5 + Math.random() * 5 : 3.2 + Math.random() * 3.5,
+          life: isFlame ? 0.52 : 0.42,
+          maxLife: isFlame ? 0.52 : 0.42,
+          color: useYellow ? COLORS.yellow : COLORS.redBright
+        });
+      }
+
+      function spawnConfettiBurst(x, y) {
+        const palette = [COLORS.yellow, COLORS.redBright, "#FFFFFF", "#FFDF6D"];
+        for (let i = 0; i < 42; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 110 + Math.random() * 260;
+          confetti.push({
+            x,
+            y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 80,
+            w: 5 + Math.random() * 5,
+            h: 3 + Math.random() * 4,
+            rot: Math.random() * Math.PI * 2,
+            vRot: (Math.random() - 0.5) * 14,
+            life: 1.35 + Math.random() * 0.5,
+            maxLife: 1.85,
+            color: palette[i % palette.length]
+          });
+        }
+      }
+
+      function spawnCrashSparks(x, y) {
+        for (let i = 0; i < 24; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 70 + Math.random() * 190;
+          particles.push({
+            x,
+            y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            radius: 3 + Math.random() * 4,
+            life: 0.55,
+            maxLife: 0.55,
+            color: i % 2 === 0 ? COLORS.yellow : COLORS.redBright
+          });
+        }
+      }
+
+      function saveEconomy() {
+        localStorage.setItem(STORAGE_KEY_BOREK, String(borekBalance));
+        localStorage.setItem(STORAGE_KEY_SKINS, JSON.stringify(unlockedSkins));
+        localStorage.setItem(STORAGE_KEY_SELECTED_SKIN, selectedSkin);
+        startBorekCountEl.textContent = String(borekBalance);
+        modalBorekCountEl.textContent = String(borekBalance);
+      }
+
+      function showToastMsg(msg) {
+        copyToast.textContent = msg;
+        showCopyToast();
+      }
+
+      function renderCostumesModal() {
+        modalBorekCountEl.textContent = String(borekBalance);
+        costumesGridEl.innerHTML = "";
+
+        for (const c of COSTUMES) {
+          const isUnlocked = unlockedSkins.includes(c.id);
+          const isSelected = selectedSkin === c.id;
+
+          const card = document.createElement("div");
+          card.className = `costume-card${isSelected ? " selected" : ""}`;
+
+          const prevCanvas = document.createElement("canvas");
+          prevCanvas.className = "costume-preview";
+          prevCanvas.width = 76;
+          prevCanvas.height = 62;
+          const pCtx = prevCanvas.getContext("2d");
+          drawLionCharacter(pCtx, c.id, {
+            x: 38,
+            y: 35,
+            rotation: -0.05,
+            manePulse: 0.4,
+            scale: 0.88
+          });
+
+          const title = document.createElement("div");
+          title.className = "costume-name";
+          title.textContent = c.name;
+
+          const btn = document.createElement("button");
+          btn.type = "button";
+          if (isSelected) {
+            btn.className = "costume-btn selected";
+            btn.textContent = "✓ Seçili";
+          } else if (isUnlocked) {
+            btn.className = "costume-btn select";
+            btn.textContent = "Seç";
+          } else {
+            const canBuy = borekBalance >= c.price;
+            btn.className = `costume-btn buy${canBuy ? "" : " locked"}`;
+            btn.textContent = `🥐 ${c.price} Börek`;
+          }
+
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            if (isSelected) return;
+            if (isUnlocked) {
+              selectedSkin = c.id;
+              saveEconomy();
+              renderCostumesModal();
+              SoundEngine.playScore();
+            } else if (borekBalance >= c.price) {
+              borekBalance -= c.price;
+              unlockedSkins.push(c.id);
+              selectedSkin = c.id;
+              saveEconomy();
+              renderCostumesModal();
+              SoundEngine.playBonus(true);
+              showToastMsg(`🦁 ${c.name} açıldı!`);
+            } else {
+              const need = c.price - borekBalance;
+              showToastMsg(`🥐 ${need} börek daha topla!`);
+            }
+          });
+
+          card.appendChild(prevCanvas);
+          card.appendChild(title);
+          card.appendChild(btn);
+          costumesGridEl.appendChild(card);
+        }
+      }
+
+      function openCostumesModal() {
+        renderCostumesModal();
+        costumesOverlay.classList.remove("hidden");
+      }
+
+      function closeCostumesModal() {
+        costumesOverlay.classList.add("hidden");
+      }
+
+      function openHowToModal() {
+        howToPlayOverlay.classList.remove("hidden");
+      }
+
+      function closeHowToModal() {
+        howToPlayOverlay.classList.add("hidden");
+      }
+
+      function isAnyModalOpen() {
+        return !costumesOverlay.classList.contains("hidden") || !howToPlayOverlay.classList.contains("hidden");
+      }
+
+      function spawnShockwave(x, y, maxR = 140) {
+        shockwaves.push({
+          x,
+          y,
+          r: 14,
+          maxR,
+          life: 0.45,
+          maxLife: 0.45
+        });
+      }
+
+      function shatterObstacle(x, y, points, label) {
+        score += points;
+        SoundEngine.playSmash();
+        spawnCrashSparks(x, y);
+        spawnShockwave(x, y, 95);
+        screenShake = Math.max(screenShake, 6);
+        addFloatingText(x, y - 16, label, COLORS.yellowBright);
+        updateHud();
+        bumpScoreHud();
+      }
+
+      function activateRoar() {
+        if (gameState !== STATE.PLAYING || roarCharge < 100 || roarTimer > 0) return;
+        roarCharge = 0;
+        roarTimer = 2.0;
+        screenShake = 9;
+        flashAlpha = 0.28;
+        SoundEngine.playRoar();
+        spawnShockwave(lion.x + 20, lion.y, 185);
+        spawnCrashSparks(lion.x + 24, lion.y);
+        addFloatingText(lion.x + 15, lion.y - 28, "🦁 KÜKREME! 2 SN DOKUNULMAZ!", "#FFFFFF");
+        updateHud();
+      }
+
+      function updateHud() {
+        hudScore.textContent = String(score);
+
+        // Kükreme Barı ve sağ alt aksiyon butonu güncellemesi
+        const playing = gameState === STATE.PLAYING;
+        roarMeterEl.classList.toggle("visible", playing);
+        if (playing) {
+          const isRoaring = roarTimer > 0;
+          const isReady = roarCharge >= 100 && !isRoaring;
+          roarMeterEl.classList.toggle("ready", isReady);
+          roarMeterEl.classList.toggle("active", isRoaring);
+          const pct = isRoaring ? (roarTimer / 2.0) * 100 : roarCharge;
+          roarMeterFill.style.width = `${clamp(pct, 0, 100)}%`;
+          roarMeterText.textContent = isRoaring
+            ? `⚡ KÜKREDİ ${roarTimer.toFixed(1)}s`
+            : (isReady ? "🦁 KÜKRE! HAZIR" : `🦁 %${Math.round(roarCharge)}`);
+        }
+
+        roarBtn.classList.toggle("visible", playing && roarCharge >= 100 && roarTimer <= 0 && !autoMode);
+        homeBtnHud.style.display = playing ? "grid" : "none";
+
+        const pills = [];
+        if (autoMode) {
+          pills.push(`<div class="buff-pill">🤖 OTOMOD AKTİF</div>`);
+        }
+        if (bossState === "entering" || bossState === "fighting") {
+          pills.push(`<div class="buff-pill boss">🚁 BOSS • ${3 - bossHits}/3 CAN</div>`);
+        }
+        if (feverTimer > 0) {
+          pills.push(`<div class="buff-pill fever">🏆 ŞAMPİYONLUK ATEŞİ ${feverTimer.toFixed(1)}s</div>`);
+        } else if (bonusCombo > 0) {
+          pills.push(`<div class="buff-pill combo">🔥 Kombo ${bonusCombo}/5</div>`);
+        }
+        if (flameTimer > 0) {
+          pills.push(`<div class="buff-pill">🔥 Alev Modu ${flameTimer.toFixed(1)}s</div>`);
+        }
+        if (borekTimer > 0) {
+          pills.push(`<div class="buff-pill borek">🥐 Börek Rahatlığı ${borekTimer.toFixed(1)}s</div>`);
+        }
+        activeBuffsEl.innerHTML = pills.join("");
+      }
+
+      function updateShowcaseBar() {
+        const show = autoMode && gameState === STATE.PLAYING;
+        showcaseBar.classList.toggle("visible", show);
+        if (!show) return;
+
+        const item = SHOWCASE_ITEMS[showcaseIndex % SHOWCASE_ITEMS.length];
+        const speedNow = Math.round(getCurrentSpeed());
+        const zoneLabel = score >= 25 ? "Rams Park" : (score >= 10 ? "Sarıyer Sahil" : "Belgrad Ormanı");
+        showcaseTitle.textContent = item.title;
+        showcaseMeta.textContent = `${zoneLabel} • ${speedNow} px/s`;
+        showcaseDesc.textContent = item.desc;
+      }
+
+      function setAutoMode(enabled, startImmediately = false) {
+        autoMode = enabled;
+        autoBtn.classList.toggle("active", autoMode);
+        autoBtnLabel.textContent = autoMode ? "Otomod Açık" : "Otomod";
+
+        if (autoRestartTimeout) {
+          clearTimeout(autoRestartTimeout);
+          autoRestartTimeout = null;
+        }
+
+        if (autoMode && gameState === STATE.PLAYING) {
+          usedAutoThisRun = true;
+        }
+
+        if (autoMode && (startImmediately || gameState === STATE.READY || gameState === STATE.GAMEOVER)) {
+          startGame();
+        } else {
+          updateHud();
+          updateShowcaseBar();
+        }
+      }
+
+      function bumpScoreHud() {
+        hudScore.classList.remove("bump");
+        void hudScore.offsetWidth;
+        hudScore.classList.add("bump");
+        setTimeout(() => hudScore.classList.remove("bump"), 140);
+      }
+
+      /* =======================================================================
+         6. SÜTUN (ENGEL), HAREKETLİ ENGEL VE BONUS ÜRETİMİ
+         ======================================================================= */
+      function getCurrentSpeed() {
+        const finalStageBonus = bossDefeated ? 24 : 0;
+        const cap = MAX_SCROLL_SPEED + finalStageBonus;
+        let base = Math.min(cap, BASE_SCROLL_SPEED + score * SPEED_GROWTH_PER_PT + finalStageBonus * 0.5);
+        if (borekTimer > 0) base *= 0.68;
+        if (roarTimer > 0) base *= 1.55;
+        return base;
+      }
+
+      function getCurrentGap() {
+        return Math.max(MIN_GAP, BASE_GAP - Math.floor(score * 0.75));
+      }
+
+      function createPillar(spawnX) {
+        const gap = getCurrentGap();
+        const marginTop = 78;
+        const marginBottom = 90;
+        const minCenter = marginTop + gap / 2;
+        const maxCenter = PLAYABLE_BOTTOM - marginBottom - gap / 2;
+        const gapY = minCenter + Math.random() * (maxCenter - minCenter);
+
+        const hasStrobeTop = Math.random() < 0.45;
+        const hasStrobeBottom = !hasStrobeTop && Math.random() < 0.45;
+
+        pillars.push({
+          x: spawnX,
+          width: PILLAR_WIDTH,
+          gapY,
+          gap,
+          passed: false,
+          shattered: false,
+          hasStrobeTop,
+          hasStrobeBottom,
+          strobePhase: Math.random() * Math.PI * 2
+        });
+
+        // Skor >= 8 olduğunda sütun aralarına Haber Droneları veya Boğaz Martıları ekle
+        let spawnedObsY = null;
+        if (score >= 8 && bossState === "idle" && Math.random() < 0.52) {
+          const isDrone = Math.random() < 0.52;
+          const obsX = spawnX + PILLAR_SPACING * 0.52;
+          const obsBaseY = clamp(120 + Math.random() * (PLAYABLE_BOTTOM - 240), 105, PLAYABLE_BOTTOM - 105);
+          spawnedObsY = obsBaseY;
+
+          movingObstacles.push({
+            type: isDrone ? "drone" : "seagull",
+            x: obsX,
+            y: obsBaseY,
+            baseY: obsBaseY,
+            amp: isDrone ? (32 + Math.random() * 20) : (22 + Math.random() * 18),
+            oscSpeed: isDrone ? (2.2 + Math.random() * 1.1) : (3.5 + Math.random() * 1.2),
+            extraSpeed: isDrone ? 0 : (54 + Math.random() * 24),
+            phase: Math.random() * Math.PI * 2,
+            hitRadius: isDrone ? 17 : 18,
+            shattered: false
+          });
+        }
+
+        // Borular arasında rastgele bonus objesi oluştur (~%60 ihtimal)
+        if (Math.random() < 0.60) {
+          const roll = Math.random();
+          let type = "ball";
+          if (roll < 0.15) type = "trophy";     // %15 nadir Şampiyonluk Kupası
+          else if (roll < 0.56) type = "borek"; // %41 Sarıyer Böreği
+          else type = "ball";                   // %44 Futbol Topu
+
+          const bonusX = spawnX + PILLAR_SPACING * (spawnedObsY !== null ? 0.44 : 0.5);
+          const safeMinY = 105;
+          const safeMaxY = PLAYABLE_BOTTOM - 105;
+          let bonusY = clamp(gapY + (Math.random() * 130 - 65), safeMinY, safeMaxY);
+
+          // Hareketli engelin tam üstünde çıkmasını önle
+          if (spawnedObsY !== null && Math.abs(bonusY - spawnedObsY) < 68) {
+            bonusY = spawnedObsY > PLAYABLE_BOTTOM * 0.5
+              ? clamp(spawnedObsY - 82, safeMinY, safeMaxY)
+              : clamp(spawnedObsY + 82, safeMinY, safeMaxY);
+          }
+
+          bonuses.push({
+            type,
+            x: bonusX,
+            y: bonusY,
+            baseY: bonusY,
+            phase: Math.random() * Math.PI * 2,
+            radius: 19,
+            collected: false,
+            missed: false
+          });
+        }
+      }
+
+      /* =======================================================================
+         7. OYUN AKIŞ KONTROLÜ (BAŞLAT, ZIPLAMA, OYUN SONU)
+         ======================================================================= */
+      function resetWorld() {
+        score = 0;
+        flameTimer = 0;
+        borekTimer = 0;
+        roarCharge = 0;
+        roarTimer = 0;
+        bonusCombo = 0;
+        feverTimer = 0;
+        rhythmTimer = 0;
+        rhythmStep = 0;
+        screenShake = 0;
+        flashAlpha = 0;
+
+        bossTriggered = false;
+        bossState = "idle";
+        bossDefeated = false;
+        bossHits = 0;
+        bossNextBallTimer = 0;
+        bossNetTimer = 0;
+        bossBeamTimer = 0;
+        boss.x = LOGICAL_W + 140;
+        boss.targetX = LOGICAL_W - 92;
+        boss.y = 220;
+        boss.hitFlash = 0;
+
+        mapWeights.z1 = 1;
+        mapWeights.z2 = 0;
+        mapWeights.z3 = 0;
+
+        lion.x = getBaseLionX();
+        lion.y = 305;
+        lion.vy = 0;
+        lion.rotation = 0;
+
+        pillars = [];
+        bonuses = [];
+        movingObstacles = [];
+        bossNets = [];
+        bossBeams = [];
+        goldenBalls = [];
+        soundWaves = [];
+        shockwaves = [];
+        stadiumFlares = [];
+        particles = [];
+        confetti = [];
+        floatingTexts = [];
+
+        // İlk sütunlar geniş ekrana da uyum sağlayacak şekilde sıralanır
+        for (let px = LOGICAL_W + 140; px <= LOGICAL_W + 140 + PILLAR_SPACING * 2; px += PILLAR_SPACING) {
+          createPillar(px);
+        }
+
+        updateHud();
+      }
+
+      function goToHome() {
+        if (autoRestartTimeout) {
+          clearTimeout(autoRestartTimeout);
+          autoRestartTimeout = null;
+        }
+        if (autoMode) {
+          autoMode = false;
+          autoBtn.classList.remove("active");
+          autoBtnLabel.textContent = "Otomod";
+        }
+        gameState = STATE.READY;
+        resetWorld();
+        startBestScoreEl.textContent = String(bestScore);
+        startBorekCountEl.textContent = String(borekBalance);
+        hudScore.classList.remove("visible");
+        roarMeterEl.classList.remove("visible");
+        roarBtn.classList.remove("visible");
+        homeBtnHud.style.display = "none";
+        activeBuffsEl.innerHTML = "";
+        gameOverOverlay.classList.add("hidden");
+        costumesOverlay.classList.add("hidden");
+        howToPlayOverlay.classList.add("hidden");
+        startOverlay.classList.remove("hidden");
+        updateShowcaseBar();
+      }
+
+      function startGame() {
+        if (autoRestartTimeout) {
+          clearTimeout(autoRestartTimeout);
+          autoRestartTimeout = null;
+        }
+        resetWorld();
+        usedAutoThisRun = autoMode;
+        autoJumpCooldown = 0;
+        showcaseIndex = 0;
+        showcaseTimer = 0;
+        gameState = STATE.PLAYING;
+        startOverlay.classList.add("hidden");
+        gameOverOverlay.classList.add("hidden");
+        hudScore.classList.add("visible");
+        updateHud();
+        updateShowcaseBar();
+        jump();
+      }
+
+      function jump() {
+        if (gameState !== STATE.PLAYING) return;
+        lion.vy = borekTimer > 0 ? JUMP_VELOCITY * 0.85 : JUMP_VELOCITY;
+        SoundEngine.playJump();
+        for (let i = 0; i < 4; i++) {
+          spawnTrailParticle();
+        }
+      }
+
+      function triggerGameOver(reason, hitWater) {
+        if (gameState === STATE.GAMEOVER) return;
+        gameState = STATE.GAMEOVER;
+        lastCrashReason = reason;
+        screenShake = 11;
+        flashAlpha = 0.55;
+
+        SoundEngine.playCrash(hitWater);
+        spawnCrashSparks(lion.x, lion.y);
+
+        const isNewRecord = !usedAutoThisRun && score > bestScore;
+        if (isNewRecord) {
+          bestScore = score;
+          localStorage.setItem(STORAGE_KEY_BEST, String(bestScore));
+        }
+
+        // Kart bilgilerini doldur
+        gameOverReasonEl.textContent = usedAutoThisRun ? `🤖 Otomod • ${lastCrashReason}` : lastCrashReason;
+        finalScoreEl.textContent = String(score);
+        bestScoreEl.textContent = String(bestScore);
+        startBestScoreEl.textContent = String(bestScore);
+        newRecordBadge.style.display = isNewRecord ? "inline-block" : "none";
+        rankTitleEl.textContent = getRankForScore(score);
+
+        // Yanlışlıkla tıklamayı önlemek için 0.5 saniye kilit
+        restartBtn.disabled = true;
+        gameOverLockUntil = performance.now() + 500;
+        setTimeout(() => {
+          if (gameState === STATE.GAMEOVER) {
+            restartBtn.disabled = false;
+          }
+        }, 500);
+
+        hudScore.classList.remove("visible");
+        roarMeterEl.classList.remove("visible");
+        roarBtn.classList.remove("visible");
+        homeBtnHud.style.display = "none";
+        activeBuffsEl.innerHTML = "";
+        updateShowcaseBar();
+        gameOverOverlay.classList.remove("hidden");
+
+        // Otomod açıkken oyun biterse 2.6 sn sonra otomatik yeni tura başlar
+        if (autoMode) {
+          autoRestartTimeout = setTimeout(() => {
+            if (autoMode && gameState === STATE.GAMEOVER) {
+              startGame();
+            }
+          }, 2600);
+        }
+      }
+
+      function handleUserAction(fromKeyboard = false) {
+        if (gameState === STATE.READY) {
+          startGame();
+        } else if (gameState === STATE.PLAYING) {
+          if (!autoMode) jump();
+        } else if (gameState === STATE.GAMEOVER && fromKeyboard) {
+          if (performance.now() >= gameOverLockUntil) {
+            startGame();
+          }
+        }
+      }
+
+      // Otomod Akıllı Pilotu: Üst sütun çarpışma korumalı öngörülü zıplama ve bonus hedefleme
+      function canJumpWithoutHittingTop(jumpVel, speed, gravity) {
+        const dtStep = 0.016;
+        const tPeak = Math.abs(jumpVel) / gravity;
+        const steps = Math.ceil((tPeak + 0.06) / dtStep);
+        let simY = lion.y;
+        let simVy = jumpVel;
+        const padR = lion.hitRadius + 3;
+
+        for (let s = 1; s <= steps; s++) {
+          simVy = Math.min(MAX_FALL_SPEED, simVy + gravity * dtStep);
+          simY += simVy * dtStep;
+          if (simY < padR + 2) return false;
+
+          const shiftX = speed * dtStep * s;
+          for (const p of pillars) {
+            const px = p.x - shiftX;
+            if (px > lion.x + padR + 8 || px + p.width < lion.x - padR - 8) continue;
+            const topH = p.gapY - p.gap / 2;
+            if (
+              circleRectCollide(lion.x, simY, padR, px, 0, p.width, topH) ||
+              circleRectCollide(lion.x, simY, padR, px - 5, topH - 18, p.width + 10, 18)
+            ) {
+              return false;
+            }
+          }
+        }
+        return true;
+      }
+
+      function runAutoPilot(dt, speed) {
+        if (autoJumpCooldown > 0) {
+          autoJumpCooldown = Math.max(0, autoJumpCooldown - dt);
+        }
+
+        const gravity = borekTimer > 0 ? BASE_GRAVITY * 0.70 : BASE_GRAVITY;
+        const jumpVel = borekTimer > 0 ? JUMP_VELOCITY * 0.85 : JUMP_VELOCITY;
+
+        // Kükreme hazırsa ve yakın tehlike varsa Otomod gösteri amaçlı kullanır
+        if (roarCharge >= 100 && roarTimer <= 0) {
+          const dangerNear = pillars.some((p) => !p.shattered && p.x > lion.x + 25 && p.x < lion.x + 125)
+            || movingObstacles.some((o) => !o.shattered && o.x > lion.x + 25 && o.x < lion.x + 125);
+          if (dangerNear) activateRoar();
+        }
+
+        // Mevcut sütunu geçer geçmez sıradaki sütuna odaklan
+        const nextPillar = pillars.find((p) => !p.shattered && p.x + p.width >= lion.x - lion.hitRadius + 4);
+        let targetY = PLAYABLE_BOTTOM * 0.45;
+        let bottomLimit = PLAYABLE_BOTTOM - 34;
+
+        if (nextPillar) {
+          targetY = nextPillar.gapY + 10;
+          if (nextPillar.x - lion.x < 130) {
+            bottomLimit = nextPillar.gapY + nextPillar.gap / 2 - lion.hitRadius - 10;
+          }
+
+          // Sütunlar arası açık alandaysak güvenli mesafedeki bonusu hedefle
+          const distToPillar = nextPillar.x - lion.x;
+          if (distToPillar > 135) {
+            const nextBonus = bonuses.find((b) => !b.collected && b.x >= lion.x && b.x < nextPillar.x - 32);
+            if (nextBonus && Math.abs(nextBonus.y - nextPillar.gapY) <= 90) {
+              const blend = clamp((distToPillar - 135) / 65, 0, 1);
+              targetY = lerp(targetY, clamp(nextBonus.y + 8, 95, PLAYABLE_BOTTOM - 95), blend);
+            }
+          }
+        } else if (bossState === "fighting") {
+          // Boss savaşında Altın Futbol Topunu hedefle ve ağ/projektör huzmesinden kaç
+          const gBall = goldenBalls[0];
+          if (gBall) {
+            targetY = gBall.y + 8;
+          }
+          const nearNet = bossNets.find((n) => n.x > lion.x - 10 && n.x < lion.x + 125);
+          if (nearNet && Math.abs(nearNet.y - lion.y) < 55) {
+            targetY = nearNet.y > PLAYABLE_BOTTOM * 0.5 ? 140 : PLAYABLE_BOTTOM - 150;
+          }
+          const activeBeam = bossBeams.find((bm) => Math.abs(bm.y - lion.y) < bm.halfH + 45);
+          if (activeBeam) {
+            targetY = activeBeam.y > PLAYABLE_BOTTOM * 0.5 ? 125 : PLAYABLE_BOTTOM - 135;
+          }
+        }
+
+        // Yaklaşan hareketli engellerden (drone / martı) kaçın
+        const nextObs = movingObstacles.find((o) => !o.shattered && o.x > lion.x - 12 && o.x < lion.x + 135);
+        if (nextObs && Math.abs(nextObs.y - targetY) < 62) {
+          targetY = nextObs.y > PLAYABLE_BOTTOM * 0.5
+            ? clamp(nextObs.y - 82, 95, PLAYABLE_BOTTOM - 95)
+            : clamp(nextObs.y + 82, 95, PLAYABLE_BOTTOM - 95);
+        }
+
+        const topSafe = canJumpWithoutHittingTop(jumpVel, speed, gravity);
+        const emergencyLow = lion.y + lion.vy * 0.12 >= bottomLimit;
+        const needLift = lion.y > targetY + 4 || (lion.vy > 110 && lion.y > targetY - 12);
+
+        if (topSafe && (emergencyLow || (autoJumpCooldown <= 0 && needLift))) {
+          jump();
+          autoJumpCooldown = emergencyLow ? 0.06 : 0.10;
+        }
+      }
+
+      /* =======================================================================
+         8. ÇARPIŞMA HESAPLAMA
+         ======================================================================= */
+      function circleRectCollide(cx, cy, cr, rx, ry, rw, rh) {
+        const closestX = clamp(cx, rx, rx + rw);
+        const closestY = clamp(cy, ry, ry + rh);
+        const dx = cx - closestX;
+        const dy = cy - closestY;
+        return dx * dx + dy * dy < cr * cr;
+      }
+
+      function checkCollisions() {
+        const isInvuln = roarTimer > 0 || feverTimer > 0;
+
+        // Suyla temas kontrolü (Dokunulmazlıkta yukarı sektir, aksi halde oyun biter)
+        if (lion.y + lion.hitRadius >= PLAYABLE_BOTTOM) {
+          lion.y = PLAYABLE_BOTTOM - lion.hitRadius;
+          if (isInvuln) {
+            lion.vy = -340;
+            spawnCrashSparks(lion.x, PLAYABLE_BOTTOM - 6);
+          } else {
+            triggerGameOver("Boğaz Sularına Düştü", true);
+            return;
+          }
+        }
+
+        // Sütunlarla çarpışma kontrolü
+        for (const p of pillars) {
+          if (p.shattered) continue;
+          const topH = p.gapY - p.gap / 2;
+          const botY = p.gapY + p.gap / 2;
+          const botH = PLAYABLE_BOTTOM - botY;
+
+          const hitTop = circleRectCollide(lion.x, lion.y, lion.hitRadius, p.x, 0, p.width, topH)
+            || circleRectCollide(lion.x, lion.y, lion.hitRadius, p.x - 5, topH - 18, p.width + 10, 18);
+          const hitBot = circleRectCollide(lion.x, lion.y, lion.hitRadius, p.x, botY, p.width, botH)
+            || circleRectCollide(lion.x, lion.y, lion.hitRadius, p.x - 5, botY, p.width + 10, 18);
+
+          if (hitTop || hitBot) {
+            if (isInvuln) {
+              p.shattered = true;
+              p.passed = true;
+              const pts = roarTimer > 0 ? 2 : 1;
+              const label = roarTimer > 0 ? "+2 PARÇALADI!" : "+1 ŞAMPİYON!";
+              shatterObstacle(p.x + p.width / 2, lion.y, pts, label);
+            } else {
+              triggerGameOver(hitTop ? "Köprü Direğine Çarptı" : "Bekçi Çakarına Takıldı", false);
+              return;
+            }
+          }
+        }
+
+        // Hareketli engeller (Haber Droneları & Boğaz Martıları) çarpışma kontrolü
+        for (const obs of movingObstacles) {
+          if (obs.shattered) continue;
+          const dx = lion.x - obs.x;
+          const dy = lion.y - obs.y;
+          const hitDist = lion.hitRadius + obs.hitRadius;
+          if (dx * dx + dy * dy < hitDist * hitDist) {
+            if (isInvuln) {
+              obs.shattered = true;
+              const pts = roarTimer > 0 ? 2 : 1;
+              const label = roarTimer > 0 ? "+2 PARÇALADI!" : "+1 PARÇALADI!";
+              shatterObstacle(obs.x, obs.y, pts, label);
+            } else {
+              triggerGameOver(
+                obs.type === "drone" ? "Haber Dronuna Çarptı" : "Boğaz Martısı Sürüsüne Takıldı",
+                false
+              );
+              return;
+            }
+          }
+        }
+
+        // Boss Savaşı: Yakalama Ağları & Projektör Huzmeleri
+        for (let i = bossNets.length - 1; i >= 0; i--) {
+          const net = bossNets[i];
+          const dx = lion.x - net.x;
+          const dy = lion.y - net.y;
+          const hitDist = lion.hitRadius + net.radius;
+          if (dx * dx + dy * dy < hitDist * hitDist) {
+            if (isInvuln) {
+              bossNets.splice(i, 1);
+              shatterObstacle(net.x, net.y, roarTimer > 0 ? 2 : 1, "💥 AĞ PARÇALANDI!");
+            } else {
+              triggerGameOver("Canlı Yayın Ağına Yakalandı", false);
+              return;
+            }
+          }
+        }
+
+        for (const beam of bossBeams) {
+          if (!beam.active) continue;
+          if (lion.x + lion.hitRadius > 0 && lion.x - lion.hitRadius < boss.x - 20) {
+            if (Math.abs(lion.y - beam.y) < beam.halfH + lion.hitRadius - 3) {
+              if (!isInvuln) {
+                triggerGameOver("Projektör Huzmesine Yakalandı", false);
+                return;
+              }
+            }
+          }
+        }
+      }
+
+      /* =======================================================================
+         9. FİZİK VE GÜNCELLEME DÖNGÜSÜ (deltaTime TABANLI)
+         ======================================================================= */
+      function update(dt) {
+        elapsedTime += dt;
+        lion.manePulse += dt * 7;
+
+        // Dinamik 3 Aşamalı Harita Geçişi (0-10: Zekeriyaköy/Belgrad, 10-25: Sarıyer/YSS, 25+: Rams Park)
+        let targetZ1 = 1;
+        let targetZ2 = 0;
+        let targetZ3 = 0;
+        if (gameState !== STATE.READY) {
+          if (score >= 25) {
+            targetZ1 = 0; targetZ2 = 0; targetZ3 = 1;
+          } else if (score >= 10) {
+            targetZ1 = 0; targetZ2 = 1; targetZ3 = 0;
+          }
+        }
+        const mapBlend = clamp(dt * 1.4, 0, 1);
+        mapWeights.z1 = lerp(mapWeights.z1, targetZ1, mapBlend);
+        mapWeights.z2 = lerp(mapWeights.z2, targetZ2, mapBlend);
+        mapWeights.z3 = lerp(mapWeights.z3, targetZ3, mapBlend);
+
+        // Gökyüzü fazı (yardımcı parlaklık için)
+        const targetSky = gameState === STATE.READY
+          ? 0.28 + Math.sin(elapsedTime * 0.2) * 0.12
+          : clamp(0.18 + score * 0.025, 0.18, 1.0);
+        skyPhase = lerp(skyPhase, targetSky, dt * 1.4);
+
+        if (screenShake > 0) {
+          screenShake = Math.max(0, screenShake - dt * 38);
+        }
+        if (flashAlpha > 0) {
+          flashAlpha = Math.max(0, flashAlpha - dt * 2.2);
+        }
+
+        const speed = gameState === STATE.PLAYING ? getCurrentSpeed() : (gameState === STATE.READY ? 52 : 0);
+
+        // Parallax kaymaları (sabit döngü genişlikleriyle her ekran boyutuna uyumlu)
+        parallax.forest = (parallax.forest + speed * 0.18 * dt) % 420;
+        parallax.fence = (parallax.fence + speed * 0.56 * dt) % 420;
+        parallax.city = (parallax.city + speed * 0.42 * dt) % 630;
+        parallax.water = (parallax.water + (speed * 0.85 + 26) * dt);
+
+        // Rams Park meşale dumanları ve uçuşan konfetiler
+        if (mapWeights.z3 > 0.05) {
+          if (Math.random() < dt * 7.5) {
+            stadiumFlares.push({
+              x: 24 + Math.random() * (LOGICAL_W - 48),
+              y: PLAYABLE_BOTTOM - 95,
+              vx: -speed * 0.25 + (Math.random() - 0.5) * 18,
+              vy: -32 - Math.random() * 26,
+              r: 9 + Math.random() * 12,
+              life: 1.5,
+              maxLife: 1.5,
+              isYellow: Math.random() < 0.5
+            });
+          }
+          for (const sc of stadiumConfetti) {
+            sc.y += sc.speed * dt;
+            sc.x += Math.sin(elapsedTime * 2.2 + sc.sway) * 24 * dt;
+            if (sc.y > PLAYABLE_BOTTOM) {
+              sc.y = -10;
+              sc.x = Math.random() * LOGICAL_W;
+            }
+          }
+        }
+        for (const f of stadiumFlares) {
+          f.x += f.vx * dt;
+          f.y += f.vy * dt;
+          f.r += 10 * dt;
+          f.life -= dt;
+        }
+        stadiumFlares = stadiumFlares.filter((f) => f.life > 0);
+
+        if (gameState === STATE.READY) {
+          // Başlangıç ekranında süzülme animasyonu
+          lion.x = getBaseLionX();
+          lion.y = 300 + Math.sin(elapsedTime * 3.2) * 11;
+          lion.rotation = Math.sin(elapsedTime * 3.2) * 0.06;
+          lion.trailTimer += dt;
+          if (lion.trailTimer >= 0.05) {
+            lion.trailTimer = 0;
+            spawnTrailParticle();
+          }
+        } else if (gameState === STATE.PLAYING) {
+          // Bonus, Kükreme ve Fever süre sayaçları
+          let hudDirty = false;
+          if (flameTimer > 0) {
+            flameTimer = Math.max(0, flameTimer - dt);
+            hudDirty = true;
+          }
+          if (borekTimer > 0) {
+            borekTimer = Math.max(0, borekTimer - dt);
+            hudDirty = true;
+          }
+          if (roarTimer > 0) {
+            roarTimer = Math.max(0, roarTimer - dt);
+            hudDirty = true;
+          }
+          if (feverTimer > 0) {
+            feverTimer = Math.max(0, feverTimer - dt);
+            hudDirty = true;
+          }
+
+          // Dinamik Tribün Davulu Ritmi (güm-güm-alkış): Skor & komboyla BPM yükselir
+          const bpm = clamp(96 + score * 1.15 + bonusCombo * 4.5 + (feverTimer > 0 ? 22 : 0), 96, 162);
+          const beatDur = 60 / bpm;
+          const rhythmEnergy = clamp(score / 35 + bonusCombo * 0.1 + (feverTimer > 0 ? 0.35 : 0), 0, 1);
+          rhythmTimer += dt;
+          if (rhythmTimer >= beatDur) {
+            rhythmTimer -= beatDur;
+            SoundEngine.playRhythmStep(rhythmStep++, rhythmEnergy, feverTimer > 0);
+          }
+
+          // Otomod aktifse pilotu ve tanıtım kartı döngüsünü çalıştır
+          if (autoMode) {
+            runAutoPilot(dt, speed);
+            showcaseTimer += dt;
+            if (showcaseTimer >= 4.2) {
+              showcaseTimer = 0;
+              showcaseIndex = (showcaseIndex + 1) % SHOWCASE_ITEMS.length;
+              updateShowcaseBar();
+            } else if (hudDirty) {
+              updateShowcaseBar();
+            }
+          }
+
+          // Kükreme (Dash) sırasında aslan ileri atılır, bitince eski konumuna döner
+          const baseLionX = getBaseLionX();
+          const targetLionX = roarTimer > 0.45 ? baseLionX + 80 : baseLionX;
+          lion.x = lerp(lion.x, targetLionX, clamp(dt * 8.5, 0, 1));
+
+          // Yerçekimi (Sarıyer böreği aktifken daha yumuşak)
+          const gravity = borekTimer > 0 ? BASE_GRAVITY * 0.70 : BASE_GRAVITY;
+          lion.vy = Math.min(MAX_FALL_SPEED, lion.vy + gravity * dt);
+          lion.y += lion.vy * dt;
+
+          // Tavan sınırı (ekrandan taşmayı önle)
+          if (lion.y < lion.hitRadius + 6) {
+            lion.y = lion.hitRadius + 6;
+            if (lion.vy < 0) lion.vy = 0;
+          }
+
+          // Zıplarken yukarı, düşerken burun aşağı açı
+          const targetRot = lion.vy < 0
+            ? clamp(lion.vy / 850, -0.42, -0.14)
+            : clamp((lion.vy - 60) / 520, 0, 0.85);
+          lion.rotation = lerp(lion.rotation, targetRot, clamp(dt * 12, 0, 1));
+
+          // Sarı-kırmızı partikül izi
+          lion.trailTimer += dt;
+          const trailInterval = (flameTimer > 0 || roarTimer > 0 || feverTimer > 0) ? 0.016 : 0.036;
+          while (lion.trailTimer >= trailInterval) {
+            lion.trailTimer -= trailInterval;
+            spawnTrailParticle();
+          }
+
+          // 30. Puan Boss Savaşı Tetiklemesi: Canlı Yayın Helikopteri
+          if (!bossTriggered && score >= 30) {
+            bossTriggered = true;
+            bossState = "entering";
+            boss.x = LOGICAL_W + 140;
+            boss.y = 220;
+            bossHits = 0;
+            bossNextBallTimer = 1.4;
+            bossNetTimer = 1.8;
+            bossBeamTimer = 3.0;
+            addFloatingText(LOGICAL_W * 0.5, 195, "🚁 BOSS: CANLI YAYIN HELİKOPTERİ!", "#FF4264");
+            SoundEngine.playRoar();
+            hudDirty = true;
+          }
+
+          // Sütunları hareket ettir, Kükreme şok dalgası parçalama & skor kontrolü yap
+          for (const p of pillars) {
+            p.x -= speed * dt;
+            if (!p.shattered && roarTimer > 0 && p.x < lion.x + 150 && p.x + p.width > lion.x - 16) {
+              p.shattered = true;
+              p.passed = true;
+              shatterObstacle(p.x + p.width / 2, lion.y, 2, "+2 PARÇALADI!");
+            } else if (!p.passed && p.x + p.width < lion.x) {
+              p.passed = true;
+              score += 1;
+              SoundEngine.playScore();
+              hudDirty = true;
+              bumpScoreHud();
+            }
+          }
+
+          // Ekrandan çıkan sütunları temizle ve sağ kenardan yenisini ekle (Boss sırasında durur)
+          while (pillars.length && pillars[0].x + pillars[0].width < -30) {
+            pillars.shift();
+          }
+          if (bossState === "idle") {
+            const lastX = pillars.length ? pillars[pillars.length - 1].x : LOGICAL_W - 60;
+            if (lastX < LOGICAL_W + PILLAR_SPACING) {
+              createPillar(Math.max(LOGICAL_W + 60, lastX + PILLAR_SPACING));
+            }
+          }
+
+          // Hareketli Engeller (Haber Droneları & Boğaz Martıları)
+          for (const obs of movingObstacles) {
+            obs.x -= (speed + obs.extraSpeed) * dt;
+            obs.phase += dt * obs.oscSpeed;
+            obs.y = clamp(obs.baseY + Math.sin(obs.phase) * obs.amp, 74, PLAYABLE_BOTTOM - 74);
+
+            if (!obs.shattered && roarTimer > 0 && obs.x < lion.x + 165 && obs.x > lion.x - 24) {
+              obs.shattered = true;
+              shatterObstacle(obs.x, obs.y, 2, "+2 PARÇALADI!");
+            }
+          }
+          movingObstacles = movingObstacles.filter((o) => !o.shattered && o.x > -70);
+
+          // Bonus objelerini güncelle, kombo ve börek ekonomisini işle
+          for (const b of bonuses) {
+            b.x -= speed * dt;
+            b.phase += dt * 4.2;
+            b.y = b.baseY + Math.sin(b.phase) * 7;
+
+            if (!b.collected) {
+              const dx = lion.x - b.x;
+              const dy = lion.y - b.y;
+              const hitDist = lion.hitRadius + b.radius;
+              if (dx * dx + dy * dy <= hitDist * hitDist) {
+                b.collected = true;
+                if (b.type === "ball") {
+                  score += 3;
+                  flameTimer = 4.0;
+                  roarCharge = Math.min(100, roarCharge + 35);
+                  SoundEngine.playBonus(false);
+                  addFloatingText(b.x, b.y - 12, "+3 ALEV! (+%35 Kükreme)", COLORS.yellow);
+                } else if (b.type === "borek") {
+                  score += 2;
+                  borekTimer = 3.0;
+                  roarCharge = Math.min(100, roarCharge + 25);
+                  borekBalance += 1;
+                  saveEconomy();
+                  SoundEngine.playBonus(false);
+                  addFloatingText(b.x, b.y - 12, "+2 BÖREK! (+1 🥐)", "#FFE099");
+                } else {
+                  score += 5;
+                  SoundEngine.playBonus(true);
+                  spawnConfettiBurst(b.x, b.y);
+                  addFloatingText(b.x, b.y - 14, "+5 ŞAMPİYON!", "#FFFFFF");
+                }
+
+                // Art arda 5 obje toplanınca Şampiyonluk Ateşi (Fever Mode)
+                if (feverTimer <= 0) {
+                  bonusCombo += 1;
+                  if (bonusCombo >= 5) {
+                    bonusCombo = 0;
+                    feverTimer = 5.0;
+                    SoundEngine.playBonus(true);
+                    SoundEngine.playRoar();
+                    spawnConfettiBurst(lion.x, lion.y);
+                    addFloatingText(LOGICAL_W * 0.5, lion.y - 34, "🔥 ŞAMPİYONLUK ATEŞİ! 5 SN!", "#FFE066");
+                  }
+                }
+                hudDirty = true;
+                bumpScoreHud();
+              } else if (!b.missed && b.x < lion.x - 42) {
+                b.missed = true;
+                if (bonusCombo > 0) {
+                  bonusCombo = 0;
+                  hudDirty = true;
+                }
+              }
+            }
+          }
+          bonuses = bonuses.filter((b) => !b.collected && b.x > -40);
+
+          // Boss Savaşı Güncellemesi (Canlı Yayın Helikopteri)
+          if (bossState !== "idle") {
+            boss.rotorPhase += dt * 34;
+            if (boss.hitFlash > 0) boss.hitFlash = Math.max(0, boss.hitFlash - dt);
+
+            if (bossState === "entering") {
+              boss.x = lerp(boss.x, boss.targetX, clamp(dt * 2.6, 0, 1));
+              boss.y = 225 + Math.sin(elapsedTime * 1.5) * 35;
+              const pillarsCleared = pillars.every((p) => p.shattered || p.x + p.width < 10);
+              if (Math.abs(boss.x - boss.targetX) < 6 && pillarsCleared) {
+                bossState = "fighting";
+                hudDirty = true;
+              }
+            } else if (bossState === "fighting") {
+              boss.y = 250 + Math.sin(elapsedTime * 1.45) * 110;
+
+              // Yakalama Ağları
+              bossNetTimer -= dt;
+              if (bossNetTimer <= 0) {
+                bossNetTimer = 1.85;
+                const aimDy = clamp((lion.y - boss.y) * 0.35, -80, 80);
+                bossNets.push({
+                  x: boss.x - 48,
+                  y: boss.y + 8,
+                  vx: -215,
+                  vy: aimDy,
+                  radius: 17,
+                  rot: 0
+                });
+              }
+
+              // Projektör Huzmeleri (ön uyarı -> aktif ışın)
+              bossBeamTimer -= dt;
+              if (bossBeamTimer <= 0) {
+                bossBeamTimer = 3.6;
+                bossBeams.push({
+                  y: clamp(lion.y + (Math.random() * 40 - 20), 95, PLAYABLE_BOTTOM - 95),
+                  halfH: 18,
+                  telegraph: 0.85,
+                  activeTime: 0.72,
+                  active: false
+                });
+              }
+
+              // Sırayla 3 Altın Futbol Topu
+              if (goldenBalls.length === 0 && soundWaves.length === 0 && bossHits < 3) {
+                bossNextBallTimer -= dt;
+                if (bossNextBallTimer <= 0) {
+                  const gy = clamp(120 + Math.random() * (PLAYABLE_BOTTOM - 240), 115, PLAYABLE_BOTTOM - 115);
+                  goldenBalls.push({
+                    x: LOGICAL_W - 76,
+                    y: gy,
+                    baseY: gy,
+                    phase: Math.random() * Math.PI * 2,
+                    radius: 20
+                  });
+                }
+              }
+            } else if (bossState === "fleeing") {
+              boss.x += 175 * dt;
+              boss.y -= 92 * dt;
+              boss.smokeTimer += dt;
+              while (boss.smokeTimer >= 0.04) {
+                boss.smokeTimer -= 0.04;
+                particles.push({
+                  x: boss.x + (Math.random() * 30 - 15),
+                  y: boss.y + (Math.random() * 20 - 10),
+                  vx: -40 - Math.random() * 40,
+                  vy: -35 - Math.random() * 30,
+                  radius: 9 + Math.random() * 8,
+                  life: 0.75,
+                  maxLife: 0.75,
+                  color: Math.random() < 0.45 ? "#FF8C2A" : "#3A4254"
+                });
+              }
+              if (boss.x > LOGICAL_W + 170 || boss.y < -150) {
+                bossState = "idle";
+                bossNets = [];
+                bossBeams = [];
+                goldenBalls = [];
+                createPillar(LOGICAL_W + 120);
+                createPillar(LOGICAL_W + 120 + PILLAR_SPACING);
+                createPillar(LOGICAL_W + 120 + PILLAR_SPACING * 2);
+                hudDirty = true;
+              }
+            }
+          }
+
+          // Boss Ağları, Projektör Huzmeleri, Altın Toplar ve Ses Dalgaları
+          for (let i = bossNets.length - 1; i >= 0; i--) {
+            const n = bossNets[i];
+            n.x += n.vx * dt;
+            n.y += n.vy * dt;
+            n.rot += dt * 4.5;
+            if (roarTimer > 0 && n.x < lion.x + 150 && n.x > lion.x - 20) {
+              bossNets.splice(i, 1);
+              shatterObstacle(n.x, n.y, 2, "+2 AĞ PARÇALADI!");
+              continue;
+            }
+            if (n.x < -50 || n.y < 20 || n.y > PLAYABLE_BOTTOM + 20) {
+              bossNets.splice(i, 1);
+            }
+          }
+
+          for (let i = bossBeams.length - 1; i >= 0; i--) {
+            const bm = bossBeams[i];
+            if (bm.telegraph > 0) {
+              bm.telegraph -= dt;
+              if (bm.telegraph <= 0) bm.active = true;
+            } else {
+              bm.activeTime -= dt;
+              if (bm.activeTime <= 0) bossBeams.splice(i, 1);
+            }
+          }
+
+          for (let i = goldenBalls.length - 1; i >= 0; i--) {
+            const gb = goldenBalls[i];
+            gb.x -= 126 * dt;
+            gb.phase += dt * 5;
+            gb.y = gb.baseY + Math.sin(gb.phase) * 14;
+            const dx = lion.x - gb.x;
+            const dy = lion.y - gb.y;
+            const hitDist = lion.hitRadius + gb.radius;
+            if (dx * dx + dy * dy <= hitDist * hitDist) {
+              goldenBalls.splice(i, 1);
+              SoundEngine.playSoundWave();
+              soundWaves.push({
+                x: lion.x + 18,
+                y: lion.y,
+                speed: 540,
+                life: 1.5
+              });
+              addFloatingText(lion.x + 20, lion.y - 20, "⚡ SES DALGASI!", COLORS.yellowBright);
+            } else if (gb.x < -40) {
+              goldenBalls.splice(i, 1);
+              bossNextBallTimer = 1.0;
+            }
+          }
+
+          for (let i = soundWaves.length - 1; i >= 0; i--) {
+            const sw = soundWaves[i];
+            const dx = boss.x - 10 - sw.x;
+            const dy = boss.y - sw.y;
+            const dist = Math.hypot(dx, dy) || 1;
+            sw.x += (dx / dist) * sw.speed * dt;
+            sw.y += (dy / dist) * sw.speed * dt;
+            sw.life -= dt;
+            if (dist < 42 || sw.life <= 0) {
+              soundWaves.splice(i, 1);
+              if (bossState === "fighting") {
+                bossHits += 1;
+                boss.hitFlash = 0.35;
+                screenShake = 8;
+                SoundEngine.playSmash();
+                spawnCrashSparks(boss.x - 20, boss.y);
+                if (bossHits < 3) {
+                  addFloatingText(boss.x - 30, boss.y - 36, `💥 İSABET! (${bossHits}/3)`, COLORS.yellowBright);
+                  bossNextBallTimer = 1.0;
+                } else {
+                  bossState = "fleeing";
+                  bossDefeated = true;
+                  score += 10;
+                  SoundEngine.playBonus(true);
+                  spawnConfettiBurst(boss.x, boss.y);
+                  addFloatingText(LOGICAL_W * 0.5, 195, "+10 HELİKOPTER KAÇTI!", COLORS.yellowBright);
+                  bumpScoreHud();
+                }
+                hudDirty = true;
+              }
+            }
+          }
+
+          if (hudDirty) updateHud();
+
+          checkCollisions();
+        }
+
+        // Kükreme şok dalgaları güncellemesi
+        for (const sw of shockwaves) {
+          sw.life -= dt;
+          sw.r = lerp(14, sw.maxR, 1 - sw.life / sw.maxLife);
+        }
+        shockwaves = shockwaves.filter((sw) => sw.life > 0);
+
+        // Partiküller, konfetiler ve yüzen yazılar tüm durumlarda akmaya devam eder
+        for (const pt of particles) {
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          pt.life -= dt;
+        }
+        particles = particles.filter((pt) => pt.life > 0);
+
+        for (const c of confetti) {
+          c.vy += 420 * dt;
+          c.x += c.vx * dt;
+          c.y += c.vy * dt;
+          c.rot += c.vRot * dt;
+          c.life -= dt;
+        }
+        confetti = confetti.filter((c) => c.life > 0 && c.y < LOGICAL_H + 30);
+
+        for (const ft of floatingTexts) {
+          ft.y -= 44 * dt;
+          ft.life -= dt;
+        }
+        floatingTexts = floatingTexts.filter((ft) => ft.life > 0);
+      }
+
+      /* =======================================================================
+         10. CANVAS ÇİZİM FONKSİYONLARI
+         ======================================================================= */
+      function drawSkyAndMoon() {
+        // 3 Aşamalı Dinamik Gökyüzü Geçişi:
+        // Aşama 1 (0-10): Zekeriyaköy/Belgrad Ormanı (sıcak gün batımı / alacakaranlık)
+        // Aşama 2 (10-25): Sarıyer Sahil & YSS Köprüsü (Boğaz gecesi)
+        // Aşama 3 (25+): Rams Park Gece Maçı (stadyum gece göğü + sarı-kırmızı atmosfer)
+        const blendColor = (c1, c2, c3) => {
+          const r = Math.round(c1[0] * mapWeights.z1 + c2[0] * mapWeights.z2 + c3[0] * mapWeights.z3);
+          const g = Math.round(c1[1] * mapWeights.z1 + c2[1] * mapWeights.z2 + c3[1] * mapWeights.z3);
+          const b = Math.round(c1[2] * mapWeights.z1 + c2[2] * mapWeights.z2 + c3[2] * mapWeights.z3);
+          return `rgb(${r}, ${g}, ${b})`;
+        };
+
+        const topColor = blendColor([48, 22, 48], [8, 15, 36], [5, 7, 18]);
+        const midColor = blendColor([146, 36, 62], [18, 34, 68], [22, 10, 34]);
+        const horColor = blendColor([244, 152, 48], [36, 52, 86], [54, 14, 38]);
+
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, PLAYABLE_BOTTOM);
+        skyGrad.addColorStop(0, topColor);
+        skyGrad.addColorStop(0.56, midColor);
+        skyGrad.addColorStop(1, horColor);
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, LOGICAL_W, PLAYABLE_BOTTOM);
+
+        // Gün batımı ufuk kızıllığı (1. aşamada güçlü, ilerledikçe sönümlenir)
+        const sunGlowAlpha = Math.max(0, 0.38 * mapWeights.z1 + 0.08 * mapWeights.z2);
+        if (sunGlowAlpha > 0.01) {
+          const sunX = LOGICAL_W * 0.74;
+          const sunGlow = ctx.createRadialGradient(sunX, PLAYABLE_BOTTOM - 90, 10, sunX, PLAYABLE_BOTTOM - 90, 230);
+          sunGlow.addColorStop(0, `rgba(253, 185, 18, ${sunGlowAlpha})`);
+          sunGlow.addColorStop(0.5, `rgba(169, 4, 50, ${sunGlowAlpha * 0.65})`);
+          sunGlow.addColorStop(1, "rgba(169, 4, 50, 0)");
+          ctx.fillStyle = sunGlow;
+          ctx.fillRect(0, 160, LOGICAL_W, PLAYABLE_BOTTOM - 160);
+        }
+
+        // Yıldızlar
+        const starVisibility = clamp(0.28 + mapWeights.z2 * 0.65 + mapWeights.z3 * 0.72, 0.25, 1);
+        for (const s of stars) {
+          if (s.x > LOGICAL_W) continue;
+          const twinkle = 0.45 + 0.55 * Math.sin(elapsedTime * s.speed + s.phase);
+          ctx.fillStyle = `rgba(255, 248, 224, ${twinkle * starVisibility})`;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Ay ve yumuşak hale
+        const moonX = LOGICAL_W - 84;
+        const moonY = 104;
+        const moonGlow = ctx.createRadialGradient(moonX, moonY, 12, moonX, moonY, 68);
+        moonGlow.addColorStop(0, "rgba(255, 240, 185, 0.35)");
+        moonGlow.addColorStop(1, "rgba(255, 240, 185, 0)");
+        ctx.fillStyle = moonGlow;
+        ctx.beginPath();
+        ctx.arc(moonX, moonY, 68, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#FFF4D2";
+        ctx.beginPath();
+        ctx.arc(moonX, moonY, 22, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Hafif ay krateri gölgeleri
+        ctx.fillStyle = "rgba(218, 194, 134, 0.35)";
+        ctx.beginPath();
+        ctx.arc(moonX - 7, moonY - 4, 4.5, 0, Math.PI * 2);
+        ctx.arc(moonX + 6, moonY + 7, 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Şampiyonluk Ateşi (Fever Mode) dönen sarı-kırmızı projektörler
+        if (feverTimer > 0) {
+          const fade = clamp(feverTimer / 0.6, 0, 1);
+          const origins = [
+            { x: 48, color: "rgba(253, 185, 18, 0.28)", phase: 0 },
+            { x: LOGICAL_W - 48, color: "rgba(169, 4, 50, 0.32)", phase: Math.PI * 0.7 },
+            { x: LOGICAL_W * 0.5, color: "rgba(255, 224, 102, 0.2)", phase: Math.PI * 1.4 }
+          ];
+          ctx.save();
+          for (const beam of origins) {
+            const sweep = Math.sin(elapsedTime * 3.4 + beam.phase) * 0.55;
+            ctx.save();
+            ctx.globalAlpha = fade;
+            ctx.translate(beam.x, PLAYABLE_BOTTOM + 10);
+            ctx.rotate(sweep);
+            const grad = ctx.createLinearGradient(0, 0, 0, -PLAYABLE_BOTTOM);
+            grad.addColorStop(0, beam.color);
+            grad.addColorStop(1, "rgba(253, 185, 18, 0)");
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.moveTo(-14, 0);
+            ctx.lineTo(-95, -PLAYABLE_BOTTOM - 40);
+            ctx.lineTo(95, -PLAYABLE_BOTTOM - 40);
+            ctx.lineTo(14, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+          ctx.restore();
+        }
+      }
+
+      // AŞAMA 1: Zekeriyaköy & Belgrad Ormanı (Ağaçlar, bahçe çitleri ve hafif sis)
+      function drawBelgradForest(alpha) {
+        if (alpha <= 0.01) return;
+        const baseY = PLAYABLE_BOTTOM;
+        const tileW = 420;
+        const reps = Math.ceil(LOGICAL_W / tileW) + 1;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = "#1E142C";
+
+        for (let rep = -1; rep <= reps; rep++) {
+          const offsetX = -parallax.forest + rep * tileW;
+          ctx.beginPath();
+          ctx.moveTo(offsetX, baseY);
+          ctx.lineTo(offsetX, baseY - 122);
+
+          const points = [
+            [0, 122], [35, 144], [75, 130], [115, 156], [160, 136],
+            [205, 150], [248, 128], [295, 158], [340, 132], [385, 146], [420, 122]
+          ];
+          for (const [px, h] of points) {
+            ctx.lineTo(offsetX + px, baseY - h);
+          }
+          ctx.lineTo(offsetX + tileW, baseY);
+          ctx.closePath();
+          ctx.fill();
+
+          // Sivri çam / meşe ağaç tepeleri
+          for (let tx = 18; tx < tileW; tx += 36) {
+            const h = 144 + ((tx * 17) % 30);
+            ctx.beginPath();
+            ctx.moveTo(offsetX + tx - 15, baseY - 108);
+            ctx.lineTo(offsetX + tx, baseY - h);
+            ctx.lineTo(offsetX + tx + 15, baseY - 108);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+
+        // Hafif Belgrad Ormanı sis katmanları
+        const mistGrad = ctx.createLinearGradient(0, baseY - 115, 0, baseY);
+        mistGrad.addColorStop(0, "rgba(255, 224, 200, 0)");
+        mistGrad.addColorStop(0.55, "rgba(232, 214, 218, 0.14)");
+        mistGrad.addColorStop(1, "rgba(215, 222, 240, 0.24)");
+        ctx.fillStyle = mistGrad;
+        ctx.fillRect(0, baseY - 115, LOGICAL_W, 115);
+
+        // Zekeriyaköy Bahçe Çitleri (ön plan parallax katmanı)
+        ctx.fillStyle = "#2E1E2B";
+        for (let rep = -1; rep <= reps; rep++) {
+          const fx = -parallax.fence + rep * tileW;
+          // Yatay çit çıtaları
+          ctx.fillRect(fx, baseY - 26, tileW, 4);
+          ctx.fillRect(fx, baseY - 12, tileW, 4);
+          // Dikey bahçe çit kazıkları
+          for (let px = 0; px < tileW; px += 22) {
+            ctx.beginPath();
+            ctx.moveTo(fx + px, baseY);
+            ctx.lineTo(fx + px, baseY - 34);
+            ctx.lineTo(fx + px + 4.5, baseY - 41);
+            ctx.lineTo(fx + px + 9, baseY - 34);
+            ctx.lineTo(fx + px + 9, baseY);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+
+      // AŞAMA 2: Sarıyer Sahil & Yavuz Sultan Selim Köprüsü & Rumeli Hisarı
+      function drawSariyerSilhouette(alpha) {
+        if (alpha <= 0.01) return;
+        const baseY = PLAYABLE_BOTTOM;
+        const hillW = 420;
+        const loopW = 630;
+        const hillReps = Math.ceil(LOGICAL_W / hillW) + 1;
+        const cityReps = Math.ceil(LOGICAL_W / loopW) + 1;
+        const silColor = "#0B152A";
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // Uzak Boğaz tepeleri
+        ctx.fillStyle = "#101E38";
+        for (let rep = -1; rep <= hillReps; rep++) {
+          const ox = -parallax.forest + rep * hillW;
+          ctx.beginPath();
+          ctx.moveTo(ox, baseY);
+          ctx.lineTo(ox, baseY - 68);
+          ctx.quadraticCurveTo(ox + 120, baseY - 108, ox + 220, baseY - 78);
+          ctx.quadraticCurveTo(ox + 330, baseY - 114, ox + 420, baseY - 68);
+          ctx.lineTo(ox + 420, baseY);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        for (let rep = -1; rep <= cityReps; rep++) {
+          const ox = -parallax.city + rep * loopW;
+
+          // --- Rumeli Hisarı Surları ve Burçları ---
+          ctx.fillStyle = silColor;
+          const fortX = ox + 26;
+          // Sol kule
+          ctx.fillRect(fortX, baseY - 98, 28, 98);
+          // Sağ büyük burç
+          ctx.fillRect(fortX + 86, baseY - 116, 36, 116);
+          // Orta sur duvarı
+          ctx.fillRect(fortX + 26, baseY - 70, 62, 70);
+          // Mazgallar (dişli sur üstü)
+          for (let mx = 0; mx < 120; mx += 11) {
+            const top = mx < 28 ? baseY - 105 : (mx >= 86 ? baseY - 123 : baseY - 77);
+            ctx.fillRect(fortX + mx, top, 6, 8);
+          }
+          // Konik burç çatısı
+          ctx.beginPath();
+          ctx.moveTo(fortX + 86, baseY - 123);
+          ctx.lineTo(fortX + 104, baseY - 145);
+          ctx.lineTo(fortX + 122, baseY - 123);
+          ctx.closePath();
+          ctx.fill();
+
+          // --- Yavuz Sultan Selim Köprüsü (İkonik Eğik Askılı A-Kuleler) ---
+          const bridgeStart = ox + 215;
+          const tower1X = bridgeStart + 70;
+          const tower2X = bridgeStart + 295;
+          const deckY = baseY - 62;
+          const towerTopY = baseY - 235;
+
+          // Köprü tabliyesi
+          ctx.fillStyle = silColor;
+          ctx.fillRect(bridgeStart - 20, deckY, 395, 9);
+
+          // Köprü ayak direkleri
+          ctx.fillRect(bridgeStart + 5, deckY, 7, 62);
+          ctx.fillRect(bridgeStart + 345, deckY, 7, 62);
+
+          // İki A-formlu yüksek köprü kulesi
+          [tower1X, tower2X].forEach((tx) => {
+            ctx.fillStyle = silColor;
+            ctx.beginPath();
+            ctx.moveTo(tx - 16, baseY);
+            ctx.lineTo(tx - 3, towerTopY);
+            ctx.lineTo(tx + 3, towerTopY);
+            ctx.lineTo(tx + 16, baseY);
+            ctx.lineTo(tx + 7, baseY);
+            ctx.lineTo(tx, towerTopY + 34);
+            ctx.lineTo(tx - 7, baseY);
+            ctx.closePath();
+            ctx.fill();
+
+            // Kule tepe kırmızı uyarı ışığı
+            const blink = 0.45 + 0.55 * Math.sin(elapsedTime * 3.8 + tx);
+            ctx.fillStyle = `rgba(255, 42, 70, ${blink})`;
+            ctx.beginPath();
+            ctx.arc(tx, towerTopY - 3, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Eğik askı kabloları (fan düzeni)
+            ctx.strokeStyle = "rgba(253, 185, 18, 0.25)";
+            ctx.lineWidth = 1;
+            for (let c = 1; c <= 6; c++) {
+              const anchorY = towerTopY + 12 + c * 14;
+              const spread = c * 18;
+              ctx.beginPath();
+              ctx.moveTo(tx, anchorY);
+              ctx.lineTo(tx - spread, deckY);
+              ctx.moveTo(tx, anchorY);
+              ctx.lineTo(tx + spread, deckY);
+              ctx.stroke();
+            }
+          });
+
+          // Sarıyer kıyı ışıkları (küçük sıcak noktalar)
+          ctx.fillStyle = "rgba(253, 185, 18, 0.52)";
+          for (let lx = 0; lx < 5; lx++) {
+            ctx.fillRect(fortX + 14 + lx * 24, baseY - 24 - (lx % 2) * 10, 3, 3);
+          }
+        }
+        ctx.restore();
+      }
+
+      // AŞAMA 3: Rams Park Gece Maçı (Stadyum projektörleri, tribün ışıkları, meşale dumanları, konfetiler)
+      function drawRamsParkStadium(alpha) {
+        if (alpha <= 0.01) return;
+        const baseY = PLAYABLE_BOTTOM;
+        const loopW = 630;
+        const stadiumReps = Math.ceil(LOGICAL_W / loopW) + 1;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // Stadyum projektör ışınları (üst köşelerden sahaya doğru)
+        const projSpots = [52, LOGICAL_W - 52];
+        for (const px of projSpots) {
+          const beam = ctx.createLinearGradient(px, 28, LOGICAL_W * 0.5, baseY - 40);
+          beam.addColorStop(0, "rgba(255, 252, 230, 0.34)");
+          beam.addColorStop(1, "rgba(255, 240, 190, 0)");
+          ctx.fillStyle = beam;
+          ctx.beginPath();
+          ctx.moveTo(px - 12, 34);
+          ctx.lineTo(px + 12, 34);
+          ctx.lineTo(px < LOGICAL_W / 2 ? LOGICAL_W * 0.92 : LOGICAL_W * 0.08, baseY);
+          ctx.lineTo(px < LOGICAL_W / 2 ? LOGICAL_W * 0.12 : LOGICAL_W * 0.88, baseY);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Stadyum gövdesi ve çatı kemeri (parallax)
+        for (let rep = -1; rep <= stadiumReps; rep++) {
+          const ox = -parallax.city + rep * loopW;
+
+          // Tribün alt gövde
+          ctx.fillStyle = "#100B1C";
+          ctx.fillRect(ox, baseY - 126, loopW, 126);
+
+          // Kavisli Rams Park çatı silüeti
+          ctx.fillStyle = "#1C142E";
+          ctx.beginPath();
+          ctx.moveTo(ox + 15, baseY - 126);
+          ctx.quadraticCurveTo(ox + loopW * 0.5, baseY - 186, ox + loopW - 15, baseY - 126);
+          ctx.lineTo(ox + loopW - 15, baseY - 112);
+          ctx.quadraticCurveTo(ox + loopW * 0.5, baseY - 165, ox + 15, baseY - 112);
+          ctx.closePath();
+          ctx.fill();
+
+          // Stadyum Projektör Kuleleri
+          [ox + 68, ox + loopW - 68].forEach((tx) => {
+            ctx.fillStyle = "#261B3B";
+            ctx.fillRect(tx - 6, baseY - 210, 12, 95);
+            ctx.fillStyle = "#FFF7D6";
+            ctx.fillRect(tx - 18, baseY - 218, 36, 12);
+            const pGlow = ctx.createRadialGradient(tx, baseY - 212, 4, tx, baseY - 212, 42);
+            pGlow.addColorStop(0, "rgba(255, 250, 220, 0.7)");
+            pGlow.addColorStop(1, "rgba(255, 250, 220, 0)");
+            ctx.fillStyle = pGlow;
+            ctx.beginPath();
+            ctx.arc(tx, baseY - 212, 42, 0, Math.PI * 2);
+            ctx.fill();
+          });
+
+          // Sarı-Kırmızı tribün LED şeridi
+          ctx.fillStyle = COLORS.yellow;
+          ctx.fillRect(ox, baseY - 110, loopW * 0.5, 4);
+          ctx.fillStyle = COLORS.redBright;
+          ctx.fillRect(ox + loopW * 0.5, baseY - 110, loopW * 0.5, 4);
+
+          // Tribün ışıkları & taraftar flaşları
+          for (let row = 0; row < 4; row++) {
+            for (let col = 0; col < 18; col++) {
+              const lx = ox + 18 + col * 34 + (row % 2) * 14;
+              const ly = baseY - 94 + row * 20;
+              const flash = Math.sin(elapsedTime * 7 + col * 1.9 + row * 2.3);
+              if (flash > 0.7) {
+                ctx.fillStyle = "#FFFFFF";
+              } else {
+                ctx.fillStyle = (col + row) % 2 === 0 ? "rgba(253, 185, 18, 0.65)" : "rgba(227, 25, 79, 0.65)";
+              }
+              ctx.beginPath();
+              ctx.arc(lx, ly, flash > 0.7 ? 2.4 : 1.7, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+
+        // Sarı-Kırmızı Meşale Dumanları
+        for (const f of stadiumFlares) {
+          const a = clamp(f.life / f.maxLife, 0, 1) * 0.34;
+          ctx.fillStyle = f.isYellow ? `rgba(253, 185, 18, ${a})` : `rgba(200, 16, 62, ${a})`;
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Tribün Konfetileri
+        for (const sc of stadiumConfetti) {
+          ctx.save();
+          ctx.translate(sc.x, sc.y);
+          ctx.rotate(elapsedTime * 3 + sc.sway);
+          ctx.fillStyle = sc.color;
+          ctx.fillRect(-sc.size * 0.6, -sc.size * 0.35, sc.size * 1.2, sc.size * 0.7);
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      // Tematik Sütunlar (Köprü Ayakları / Tribün Direkleri + Çakar Işıklar)
+      function drawPillarSegment(x, y, w, h, capAtBottom) {
+        if (h <= 0) return;
+
+        // Metalik/koyu taban gövde
+        const bodyGrad = ctx.createLinearGradient(x, 0, x + w, 0);
+        bodyGrad.addColorStop(0, "#1C2436");
+        bodyGrad.addColorStop(0.3, "#2E3A54");
+        bodyGrad.addColorStop(1, "#111726");
+        ctx.fillStyle = bodyGrad;
+        ctx.fillRect(x, y, w, h);
+
+        // Sarı-Kırmızı çapraz şerit deseni (clip ile sütun içine hapsedilmiş)
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x + 2, y, w - 4, h);
+        ctx.clip();
+
+        const stripeH = 26;
+        let idx = 0;
+        for (let sy = y - stripeH; sy < y + h + stripeH; sy += stripeH) {
+          ctx.fillStyle = idx % 2 === 0 ? COLORS.yellow : COLORS.red;
+          ctx.beginPath();
+          ctx.moveTo(x, sy);
+          ctx.lineTo(x + w, sy - 14);
+          ctx.lineTo(x + w, sy - 14 + 13);
+          ctx.lineTo(x, sy + 13);
+          ctx.closePath();
+          ctx.fill();
+          idx++;
+        }
+
+        // Silindirik gölge & parlama katmanı
+        const shadeGrad = ctx.createLinearGradient(x, 0, x + w, 0);
+        shadeGrad.addColorStop(0, "rgba(0, 0, 0, 0.35)");
+        shadeGrad.addColorStop(0.28, "rgba(255, 255, 255, 0.22)");
+        shadeGrad.addColorStop(0.75, "rgba(0, 0, 0, 0.12)");
+        shadeGrad.addColorStop(1, "rgba(0, 0, 0, 0.5)");
+        ctx.fillStyle = shadeGrad;
+        ctx.fillRect(x, y, w, h);
+        ctx.restore();
+
+        // Dış kenar çizgisi
+        ctx.strokeStyle = "#080D18";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x, y, w, h);
+
+        // Sütun Başlığı (Köprü Ayağı Konsolu)
+        const capH = 18;
+        const capY = capAtBottom ? y + h - capH : y;
+        const capGrad = ctx.createLinearGradient(x - 5, 0, x + w + 5, 0);
+        capGrad.addColorStop(0, "#750323");
+        capGrad.addColorStop(0.35, COLORS.redBright);
+        capGrad.addColorStop(1, "#4C0116");
+
+        ctx.fillStyle = capGrad;
+        drawRoundedRect(x - 5, capY, w + 10, capH, 5);
+        ctx.fill();
+        ctx.strokeStyle = COLORS.yellow;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+
+      function drawRoundedRect(x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+      }
+
+      // Yanıp Sönen Kırmızı-Mavi Polis / Bekçi Çakar Işığı
+      function drawStrobeLight(cx, cy, phase) {
+        const pulse = Math.sin(elapsedTime * 13 + phase);
+        const isRed = pulse >= 0;
+        const color = isRed ? COLORS.policeRed : COLORS.policeBlue;
+        const glowColor = isRed ? "rgba(255, 30, 60, 0.58)" : "rgba(38, 139, 255, 0.58)";
+
+        // Çakar ışık halesi
+        const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, 34);
+        glow.addColorStop(0, glowColor);
+        glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Lamba tabanı ve kubbesi
+        ctx.fillStyle = "#161E2E";
+        ctx.fillRect(cx - 9, cy - 3, 18, 6);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(cx, cy - 2, 6, Math.PI, 0);
+        ctx.fill();
+
+        // Parlak merkez çekirdeği
+        ctx.fillStyle = "#FFFFFF";
+        ctx.beginPath();
+        ctx.arc(cx, cy - 4, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      function drawPillars() {
+        for (const p of pillars) {
+          if (p.shattered) continue;
+          const topH = p.gapY - p.gap / 2;
+          const botY = p.gapY + p.gap / 2;
+          const botH = PLAYABLE_BOTTOM - botY;
+
+          drawPillarSegment(p.x, 0, p.width, topH, true);
+          drawPillarSegment(p.x, botY, p.width, botH, false);
+
+          if (p.hasStrobeTop) {
+            drawStrobeLight(p.x + p.width / 2, topH + 3, p.strobePhase);
+          }
+          if (p.hasStrobeBottom) {
+            drawStrobeLight(p.x + p.width / 2, botY - 3, p.strobePhase);
+          }
+        }
+      }
+
+      // Hareketli Engeller: Haber Droneları & Boğaz Martıları
+      function drawMovingObstacles() {
+        for (const obs of movingObstacles) {
+          if (obs.shattered) continue;
+          ctx.save();
+          ctx.translate(obs.x, obs.y);
+
+          if (obs.type === "drone") {
+            // Pervane kolları
+            ctx.strokeStyle = "#95A4C2";
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.moveTo(-20, -6);
+            ctx.lineTo(20, -6);
+            ctx.stroke();
+
+            // Dönen rotor bulanıklığı
+            const bladeW = 10 + Math.abs(Math.sin(elapsedTime * 42)) * 10;
+            ctx.fillStyle = "rgba(220, 234, 255, 0.72)";
+            ctx.fillRect(-19 - bladeW * 0.5, -10, bladeW, 3);
+            ctx.fillRect(19 - bladeW * 0.5, -10, bladeW, 3);
+
+            // Drone gövdesi
+            ctx.fillStyle = "#1E273B";
+            drawRoundedRect(-16, -7, 32, 13, 5);
+            ctx.fill();
+            ctx.strokeStyle = COLORS.yellow;
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+
+            // Alt kamera podu
+            ctx.fillStyle = "#111726";
+            ctx.beginPath();
+            ctx.arc(-4, 10, 6.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#3E567D";
+            ctx.beginPath();
+            ctx.arc(-6, 10, 3, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Yanıp sönen kırmızı kayıt (REC) ışığı
+            const recOn = Math.sin(elapsedTime * 11 + obs.phase) > -0.15;
+            if (recOn) {
+              const recGlow = ctx.createRadialGradient(8, -1, 1, 8, -1, 14);
+              recGlow.addColorStop(0, "rgba(255, 34, 68, 0.85)");
+              recGlow.addColorStop(1, "rgba(255, 34, 68, 0)");
+              ctx.fillStyle = recGlow;
+              ctx.beginPath();
+              ctx.arc(8, -1, 14, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.fillStyle = recOn ? "#FF2244" : "#5B0A18";
+            ctx.beginPath();
+            ctx.arc(8, -1, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            // Boğaz Martısı Sürüsü (3 martı V-formasyonu)
+            const flock = [
+              { ox: 0, oy: 0, sc: 1.0, ph: 0 },
+              { ox: 18, oy: -11, sc: 0.78, ph: 0.9 },
+              { ox: 19, oy: 11, sc: 0.74, ph: 1.7 }
+            ];
+            for (const g of flock) {
+              ctx.save();
+              ctx.translate(g.ox, g.oy);
+              ctx.scale(g.sc, g.sc);
+              const flap = Math.sin(elapsedTime * 12 + obs.phase + g.ph) * 8;
+
+              // Kanatlar
+              ctx.strokeStyle = "#F4F7FC";
+              ctx.lineWidth = 3.2;
+              ctx.lineCap = "round";
+              ctx.beginPath();
+              ctx.moveTo(-8, 0);
+              ctx.quadraticCurveTo(0, -10 + flap, 10, -3 + flap * 0.6);
+              ctx.stroke();
+
+              // Martı gövdesi
+              ctx.fillStyle = "#FFFFFF";
+              ctx.beginPath();
+              ctx.ellipse(0, 1, 11, 5, 0, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = "#98A9C4";
+              ctx.lineWidth = 1;
+              ctx.stroke();
+
+              // Sarı gaga (sola bakan)
+              ctx.fillStyle = "#FFB703";
+              ctx.beginPath();
+              ctx.moveTo(-10, 0);
+              ctx.lineTo(-17, 2);
+              ctx.lineTo(-10, 3.5);
+              ctx.closePath();
+              ctx.fill();
+
+              // Göz
+              ctx.fillStyle = "#121826";
+              ctx.beginPath();
+              ctx.arc(-6, -0.5, 1.3, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            }
+          }
+          ctx.restore();
+        }
+      }
+
+      // Boss Savaşı Çizimleri: Canlı Yayın Helikopteri, Ağlar, Projektör Huzmeleri, Altın Toplar, Ses Dalgaları
+      function drawBossArena() {
+        // 1. Helikopter Projektör Huzmeleri
+        for (const bm of bossBeams) {
+          ctx.save();
+          if (!bm.active) {
+            // Uyarı (Telegraph) çizgisi
+            const blink = 0.4 + 0.45 * Math.sin(elapsedTime * 22);
+            ctx.strokeStyle = `rgba(255, 224, 102, ${blink})`;
+            ctx.lineWidth = 2;
+            ctx.setLineDash([8, 6]);
+            ctx.beginPath();
+            ctx.moveTo(0, bm.y);
+            ctx.lineTo(boss.x - 36, bm.y);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          } else {
+            // Aktif yakalama projektör huzmesi
+            const beamGrad = ctx.createLinearGradient(0, bm.y - bm.halfH, 0, bm.y + bm.halfH);
+            beamGrad.addColorStop(0, "rgba(255, 240, 160, 0)");
+            beamGrad.addColorStop(0.5, "rgba(255, 244, 185, 0.78)");
+            beamGrad.addColorStop(1, "rgba(255, 240, 160, 0)");
+            ctx.fillStyle = beamGrad;
+            ctx.fillRect(0, bm.y - bm.halfH, boss.x - 34, bm.halfH * 2);
+          }
+          ctx.restore();
+        }
+
+        // 2. Yakalama Ağları
+        for (const n of bossNets) {
+          ctx.save();
+          ctx.translate(n.x, n.y);
+          ctx.rotate(n.rot);
+          ctx.strokeStyle = "#FFE066";
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(0, 0, n.radius, 0, Math.PI * 2);
+          ctx.stroke();
+          // Ağ örgüsü
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.8)";
+          ctx.lineWidth = 1.2;
+          for (let d = -10; d <= 10; d += 10) {
+            ctx.beginPath();
+            ctx.moveTo(d, -n.radius + 3);
+            ctx.lineTo(d, n.radius - 3);
+            ctx.moveTo(-n.radius + 3, d);
+            ctx.lineTo(n.radius - 3, d);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // 3. Altın Futbol Topları
+        for (const gb of goldenBalls) {
+          ctx.save();
+          ctx.translate(gb.x, gb.y);
+          const aura = ctx.createRadialGradient(0, 0, 5, 0, 0, 34);
+          aura.addColorStop(0, "rgba(255, 232, 110, 0.88)");
+          aura.addColorStop(1, "rgba(253, 185, 18, 0)");
+          ctx.fillStyle = aura;
+          ctx.beginPath();
+          ctx.arc(0, 0, 34, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.rotate(Math.sin(gb.phase * 0.8) * 0.25);
+          const gGrad = ctx.createRadialGradient(-4, -4, 2, 0, 0, 16);
+          gGrad.addColorStop(0, "#FFF9C4");
+          gGrad.addColorStop(0.55, COLORS.yellow);
+          gGrad.addColorStop(1, "#B86E00");
+          ctx.fillStyle = gGrad;
+          ctx.beginPath();
+          ctx.arc(0, 0, 15.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = COLORS.red;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.fillStyle = COLORS.redDark;
+          ctx.beginPath();
+          for (let i = 0; i < 5; i++) {
+            const a = (i * Math.PI * 2) / 5 - Math.PI / 2;
+            const px = Math.cos(a) * 5.6;
+            const py = Math.sin(a) * 5.6;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // 4. Sarı-Kırmızı Ses Dalgaları
+        for (const sw of soundWaves) {
+          ctx.save();
+          ctx.translate(sw.x, sw.y);
+          ctx.strokeStyle = COLORS.yellowBright;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(0, 0, 18, -0.75, 0.75);
+          ctx.stroke();
+          ctx.strokeStyle = COLORS.redBright;
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.arc(-8, 0, 13, -0.75, 0.75);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 5. Dev Canlı Yayın Helikopteri
+        if (bossState === "idle") return;
+        ctx.save();
+        ctx.translate(boss.x, boss.y);
+        if (bossState === "fleeing") ctx.rotate(0.28);
+
+        // Helikopter ön projektör konisi (sola bakan)
+        if (bossState === "fighting") {
+          const coneSpan = Math.max(270, LOGICAL_W * 0.55);
+          const cone = ctx.createLinearGradient(-44, 14, -coneSpan, 50);
+          cone.addColorStop(0, "rgba(255, 244, 185, 0.36)");
+          cone.addColorStop(1, "rgba(255, 244, 185, 0)");
+          ctx.fillStyle = cone;
+          ctx.beginPath();
+          ctx.moveTo(-42, 12);
+          ctx.lineTo(-coneSpan, -45);
+          ctx.lineTo(-coneSpan, 95);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Kuyruk kirişi ve arka rotor
+        ctx.fillStyle = boss.hitFlash > 0 ? "#FFFFFF" : "#1E2D4A";
+        ctx.fillRect(26, -7, 56, 11);
+        ctx.beginPath();
+        ctx.moveTo(76, -7);
+        ctx.lineTo(88, -24);
+        ctx.lineTo(94, -24);
+        ctx.lineTo(84, 4);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(88, -14);
+        ctx.rotate(boss.rotorPhase);
+        ctx.strokeStyle = "#DCE7FA";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(-12, 0);
+        ctx.lineTo(12, 0);
+        ctx.stroke();
+        ctx.restore();
+
+        // İniş kızakları
+        ctx.strokeStyle = "#9BAAC7";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-24, 24);
+        ctx.lineTo(-18, 34);
+        ctx.moveTo(18, 24);
+        ctx.lineTo(14, 34);
+        ctx.moveTo(-36, 34);
+        ctx.lineTo(28, 34);
+        ctx.stroke();
+
+        // Ana gövde
+        ctx.fillStyle = boss.hitFlash > 0 ? "#FFE2E6" : "#223456";
+        ctx.beginPath();
+        ctx.ellipse(0, 2, 48, 24, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = COLORS.yellow;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Kokpit camı (sol)
+        ctx.fillStyle = "#7AD1FF";
+        ctx.beginPath();
+        ctx.ellipse(-26, -2, 17, 13, -0.15, Math.PI * 0.4, Math.PI * 1.65);
+        ctx.fill();
+
+        // "CANLI" yayın bandı
+        ctx.fillStyle = COLORS.redBright;
+        ctx.fillRect(-6, -4, 36, 12);
+        ctx.fillStyle = "#FFFFFF";
+        ctx.font = "900 8.5px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("CANLI TV", 12, 4.5);
+
+        // Alt kamera ve projektör podu
+        ctx.fillStyle = "#101829";
+        ctx.beginPath();
+        ctx.arc(-34, 14, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#FFF4B8";
+        ctx.beginPath();
+        ctx.arc(-40, 14, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Üst ana pervane
+        ctx.fillStyle = "#0F1726";
+        ctx.fillRect(-4, -30, 8, 10);
+        const mainBlade = 24 + Math.abs(Math.sin(boss.rotorPhase * 0.7)) * 46;
+        ctx.fillStyle = "rgba(235, 244, 255, 0.85)";
+        ctx.fillRect(-mainBlade, -32, mainBlade * 2, 4);
+
+        // Boss Can Barı (3 vuruşluk)
+        if (bossState === "fighting") {
+          const hp = Math.max(0, 3 - bossHits);
+          ctx.fillStyle = "rgba(8, 14, 28, 0.85)";
+          drawRoundedRect(-30, -52, 60, 10, 4);
+          ctx.fill();
+          for (let h = 0; h < 3; h++) {
+            ctx.fillStyle = h < hp ? COLORS.yellow : "rgba(255, 255, 255, 0.16)";
+            ctx.fillRect(-27 + h * 19, -50, 16, 6);
+          }
+        }
+        ctx.restore();
+      }
+
+      // Bonus Objeleri (Futbol Topu, Sarıyer Böreği, Şampiyonluk Kupası)
+      function drawBonuses() {
+        for (const b of bonuses) {
+          ctx.save();
+          ctx.translate(b.x, b.y);
+
+          // Yumuşak parlak aura
+          const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, 28);
+          glow.addColorStop(0, b.type === "trophy" ? "rgba(255, 224, 102, 0.65)" : "rgba(253, 185, 18, 0.42)");
+          glow.addColorStop(1, "rgba(253, 185, 18, 0)");
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(0, 0, 28, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (b.type === "ball") {
+            // Futbol Topu (+3)
+            ctx.rotate(Math.sin(b.phase * 0.8) * 0.25);
+            ctx.fillStyle = "#FFFFFF";
+            ctx.beginPath();
+            ctx.arc(0, 0, 14, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.lineWidth = 1.8;
+            ctx.strokeStyle = "#182235";
+            ctx.stroke();
+
+            // Merkez beşgen ve yan yamalar
+            ctx.fillStyle = "#1A2233";
+            ctx.beginPath();
+            for (let i = 0; i < 5; i++) {
+              const a = (i * Math.PI * 2) / 5 - Math.PI / 2;
+              const px = Math.cos(a) * 5.2;
+              const py = Math.sin(a) * 5.2;
+              if (i === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.strokeStyle = "#1A2233";
+            ctx.lineWidth = 1.4;
+            for (let i = 0; i < 5; i++) {
+              const a = (i * Math.PI * 2) / 5 - Math.PI / 2;
+              ctx.beginPath();
+              ctx.moveTo(Math.cos(a) * 5.2, Math.sin(a) * 5.2);
+              ctx.lineTo(Math.cos(a) * 13, Math.sin(a) * 13);
+              ctx.stroke();
+            }
+          } else if (b.type === "borek") {
+            // Sarıyer Böreği (+2) — Altın rengi kıtır rulo spiral
+            ctx.rotate(-0.18 + Math.sin(b.phase) * 0.08);
+            const borekGrad = ctx.createLinearGradient(-15, -10, 15, 10);
+            borekGrad.addColorStop(0, "#FFE28A");
+            borekGrad.addColorStop(0.5, "#E89B2D");
+            borekGrad.addColorStop(1, "#B86614");
+
+            ctx.fillStyle = borekGrad;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 17, 11.5, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "#7D3E08";
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+
+            // Börek katman kıvrımları
+            ctx.strokeStyle = "rgba(125, 62, 8, 0.72)";
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(-2, 0, 9.5, -0.4, Math.PI * 1.45);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(-1, 0, 4.8, 0.2, Math.PI * 1.7);
+            ctx.stroke();
+
+            // Üzerine serpilmiş susam / çörekotu taneleri
+            ctx.fillStyle = "#472508";
+            [[-6, -4], [4, -5], [8, 2], [-3, 5]].forEach(([sx, sy]) => {
+              ctx.beginPath();
+              ctx.arc(sx, sy, 1.1, 0, Math.PI * 2);
+              ctx.fill();
+            });
+          } else {
+            // Şampiyonluk Kupası / 4 Yıldız (+5)
+            const cupGrad = ctx.createLinearGradient(-10, -12, 10, 12);
+            cupGrad.addColorStop(0, "#FFF2A6");
+            cupGrad.addColorStop(0.5, COLORS.yellow);
+            cupGrad.addColorStop(1, "#C47D00");
+
+            // Kulplar
+            ctx.strokeStyle = COLORS.yellow;
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.arc(-10, -4, 5, Math.PI * 0.5, Math.PI * 1.5);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(10, -4, 5, -Math.PI * 0.5, Math.PI * 0.5);
+            ctx.stroke();
+
+            // Kupa çanağı
+            ctx.fillStyle = cupGrad;
+            ctx.beginPath();
+            ctx.moveTo(-10, -10);
+            ctx.lineTo(10, -10);
+            ctx.quadraticCurveTo(9, 4, 0, 6);
+            ctx.quadraticCurveTo(-9, 4, -10, -10);
+            ctx.closePath();
+            ctx.fill();
+
+            // Sap ve kaide
+            ctx.fillRect(-2.5, 5, 5, 6);
+            ctx.fillStyle = COLORS.red;
+            ctx.fillRect(-8, 11, 16, 4.5);
+
+            // 4 Yıldız (Kupa üstünde yay)
+            const starPos = [[-11, -15], [-4, -18], [4, -18], [11, -15]];
+            ctx.fillStyle = "#FFF7CC";
+            for (const [sx, sy] of starPos) {
+              drawMiniStar(sx, sy, 3.2);
+            }
+          }
+
+          ctx.restore();
+        }
+      }
+
+      function drawMiniStar(cx, cy, r) {
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) {
+          const rad = i % 2 === 0 ? r : r * 0.45;
+          const a = (i * Math.PI) / 5 - Math.PI / 2;
+          const x = cx + Math.cos(a) * rad;
+          const y = cy + Math.sin(a) * rad;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Karizmatik Canvas Aslan Kafası (Kostümlü Vektör Çizim Yardımcısı)
+      function drawLionCharacter(targetCtx, skinId, options) {
+        const {
+          x = 0,
+          y = 0,
+          rotation = 0,
+          manePulse = 0,
+          isGameOver = false,
+          hasFlame = false,
+          hasRoar = false,
+          hasFever = false,
+          scale = 1
+        } = options;
+
+        targetCtx.save();
+        targetCtx.translate(x, y);
+        if (scale !== 1) targetCtx.scale(scale, scale);
+
+        // Sarı-Kırmızı Alev / Kükreme / Fever Aurası
+        if (hasFlame || hasRoar || hasFever) {
+          const pulse = (hasRoar ? 38 : 32) + Math.sin(elapsedTime * 18) * 4;
+          const aura = targetCtx.createRadialGradient(0, 0, 10, 0, 0, pulse + 12);
+          aura.addColorStop(0, hasFever ? "rgba(255, 244, 140, 0.92)" : "rgba(253, 185, 18, 0.85)");
+          aura.addColorStop(0.55, "rgba(169, 4, 50, 0.58)");
+          aura.addColorStop(1, "rgba(169, 4, 50, 0)");
+          targetCtx.fillStyle = aura;
+          targetCtx.beginPath();
+          targetCtx.arc(0, 0, pulse + 12, 0, Math.PI * 2);
+          targetCtx.fill();
+
+          targetCtx.strokeStyle = hasRoar ? "#FFFFFF" : COLORS.yellowBright;
+          targetCtx.lineWidth = hasRoar ? 3 : 2.4;
+          targetCtx.setLineDash([8, 6]);
+          targetCtx.lineDashOffset = -elapsedTime * (hasRoar ? 110 : 55);
+          targetCtx.beginPath();
+          targetCtx.arc(0, 0, hasRoar ? 32 : 29, 0, Math.PI * 2);
+          targetCtx.stroke();
+          targetCtx.setLineDash([]);
+        }
+
+        targetCtx.rotate(rotation);
+
+        // Kostüm 3: Sarı-Kırmızı Atkılı Taraftar Aslan — Arkada dalgalanan atkı uçları
+        if (skinId === "scarf") {
+          const wave = Math.sin(elapsedTime * 11) * 4;
+          targetCtx.save();
+          targetCtx.beginPath();
+          targetCtx.moveTo(-12, 11);
+          targetCtx.quadraticCurveTo(-24, 14 + wave, -34, 10 - wave * 0.6);
+          targetCtx.lineTo(-32, 19 - wave * 0.6);
+          targetCtx.quadraticCurveTo(-22, 22 + wave, -9, 17);
+          targetCtx.closePath();
+          targetCtx.fillStyle = COLORS.redBright;
+          targetCtx.fill();
+          targetCtx.fillStyle = COLORS.yellow;
+          targetCtx.fillRect(-26, 12 + wave * 0.4, 6, 7);
+          targetCtx.restore();
+        }
+
+        // 1. Dış Yele (Kırmızı & Koyu Altın dikenli taç)
+        const spikeCount = 14;
+        targetCtx.fillStyle = (hasFlame || hasFever) ? COLORS.redBright : COLORS.red;
+        targetCtx.beginPath();
+        for (let i = 0; i < spikeCount * 2; i++) {
+          const angle = (i * Math.PI) / spikeCount;
+          const outerR = 26 + (i % 2 === 0 ? Math.sin(manePulse + i) * 1.4 : 0);
+          const r = i % 2 === 0 ? outerR : 20.5;
+          const px = Math.cos(angle) * r;
+          const py = Math.sin(angle) * r;
+          if (i === 0) targetCtx.moveTo(px, py);
+          else targetCtx.lineTo(px, py);
+        }
+        targetCtx.closePath();
+        targetCtx.fill();
+
+        // 2. İç Yele (Parlak Sarı)
+        targetCtx.fillStyle = COLORS.yellowDeep;
+        targetCtx.beginPath();
+        for (let i = 0; i < spikeCount * 2; i++) {
+          const angle = (i * Math.PI) / spikeCount + 0.11;
+          const r = i % 2 === 0 ? 22.5 : 17.8;
+          const px = Math.cos(angle) * r;
+          const py = Math.sin(angle) * r;
+          if (i === 0) targetCtx.moveTo(px, py);
+          else targetCtx.lineTo(px, py);
+        }
+        targetCtx.closePath();
+        targetCtx.fill();
+
+        // 3. Kulaklar
+        [[-12, -14], [11, -14]].forEach(([ex, ey]) => {
+          targetCtx.fillStyle = COLORS.yellow;
+          targetCtx.beginPath();
+          targetCtx.arc(ex, ey, 6, 0, Math.PI * 2);
+          targetCtx.fill();
+          targetCtx.fillStyle = COLORS.red;
+          targetCtx.beginPath();
+          targetCtx.arc(ex, ey, 3, 0, Math.PI * 2);
+          targetCtx.fill();
+        });
+
+        // 4. Yüz (Sıcak altın gradyanı)
+        const faceGrad = targetCtx.createRadialGradient(-2, -3, 3, 0, 0, 18);
+        faceGrad.addColorStop(0, "#FFE074");
+        faceGrad.addColorStop(0.7, COLORS.yellow);
+        faceGrad.addColorStop(1, "#D98A00");
+        targetCtx.fillStyle = faceGrad;
+        targetCtx.beginPath();
+        targetCtx.arc(1, 1, 16.5, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.strokeStyle = "#7D4200";
+        targetCtx.lineWidth = 1.2;
+        targetCtx.stroke();
+
+        // 5. Alın & Karizmatik Kaş Çizgisi
+        targetCtx.strokeStyle = "#6C3400";
+        targetCtx.lineWidth = 2.1;
+        targetCtx.lineCap = "round";
+        targetCtx.beginPath();
+        targetCtx.moveTo(-4, -5.5);
+        targetCtx.lineTo(1.5, -3.5);
+        targetCtx.moveTo(11, -5.5);
+        targetCtx.lineTo(5.5, -3.5);
+        targetCtx.stroke();
+
+        // 6. Gözler (Sağa bakan kararlı bakış veya Kostüm 2 Güneş Gözlüğü)
+        if (isGameOver) {
+          targetCtx.strokeStyle = "#2E1205";
+          targetCtx.lineWidth = 2;
+          [[-1, -1.5], [8.5, -1.5]].forEach(([ex, ey]) => {
+            targetCtx.beginPath();
+            targetCtx.moveTo(ex - 2.3, ey - 2.3);
+            targetCtx.lineTo(ex + 2.3, ey + 2.3);
+            targetCtx.moveTo(ex + 2.3, ey - 2.3);
+            targetCtx.lineTo(ex - 2.3, ey + 2.3);
+            targetCtx.stroke();
+          });
+        } else {
+          [[-0.8, -1.5], [8.6, -1.5]].forEach(([ex, ey]) => {
+            targetCtx.fillStyle = "#FFFFFF";
+            targetCtx.beginPath();
+            targetCtx.ellipse(ex, ey, 3.2, 3.5, 0, 0, Math.PI * 2);
+            targetCtx.fill();
+            targetCtx.fillStyle = "#1A0D06";
+            targetCtx.beginPath();
+            targetCtx.arc(ex + 0.9, ey, 1.8, 0, Math.PI * 2);
+            targetCtx.fill();
+            targetCtx.fillStyle = "#FFFFFF";
+            targetCtx.beginPath();
+            targetCtx.arc(ex + 1.4, ey - 0.8, 0.7, 0, Math.PI * 2);
+            targetCtx.fill();
+          });
+
+          if (skinId === "sunglasses") {
+            // Kostüm 2: Güneş Gözlüklü Boğaz Aslanı
+            targetCtx.fillStyle = "#111622";
+            targetCtx.strokeStyle = "#FFE066";
+            targetCtx.lineWidth = 1.4;
+            targetCtx.beginPath();
+            targetCtx.roundRect ? targetCtx.roundRect(-6.5, -5.5, 10.5, 7.5, 2.5) : targetCtx.rect(-6.5, -5.5, 10.5, 7.5);
+            targetCtx.fill();
+            targetCtx.stroke();
+
+            targetCtx.beginPath();
+            targetCtx.roundRect ? targetCtx.roundRect(5.2, -5.5, 10.2, 7.5, 2.5) : targetCtx.rect(5.2, -5.5, 10.2, 7.5);
+            targetCtx.fill();
+            targetCtx.stroke();
+
+            // Köprü & sap
+            targetCtx.beginPath();
+            targetCtx.moveTo(4, -2.5);
+            targetCtx.lineTo(5.5, -2.5);
+            targetCtx.moveTo(-6.5, -3);
+            targetCtx.lineTo(-14, -4.5);
+            targetCtx.stroke();
+
+            // Cam parlama çizgisi
+            targetCtx.strokeStyle = "rgba(255, 255, 255, 0.65)";
+            targetCtx.lineWidth = 1.3;
+            targetCtx.beginPath();
+            targetCtx.moveTo(-4, -4);
+            targetCtx.lineTo(-1, -0.5);
+            targetCtx.moveTo(7.5, -4);
+            targetCtx.lineTo(10.5, -0.5);
+            targetCtx.stroke();
+          }
+        }
+
+        // 7. Yanak / Ağızlık Bölgesi (Krem aydınlık burun çevresi)
+        targetCtx.fillStyle = "#FFF0BA";
+        targetCtx.beginPath();
+        targetCtx.ellipse(4.5, 6.2, 8.2, 5.5, 0, 0, Math.PI * 2);
+        targetCtx.fill();
+
+        // 8. Burun (Koyu kırmızı/kahve üçgen)
+        targetCtx.fillStyle = COLORS.redDark;
+        targetCtx.beginPath();
+        targetCtx.moveTo(1.5, 2.2);
+        targetCtx.lineTo(8.2, 2.2);
+        targetCtx.lineTo(4.8, 6.0);
+        targetCtx.closePath();
+        targetCtx.fill();
+
+        // 9. Ağız & Bıyıklar
+        targetCtx.strokeStyle = "#5D2B05";
+        targetCtx.lineWidth = 1.4;
+        targetCtx.beginPath();
+        targetCtx.moveTo(4.8, 6.0);
+        targetCtx.lineTo(4.8, 8.2);
+        targetCtx.moveTo(4.8, 8.2);
+        targetCtx.quadraticCurveTo(2.2, 10.2, 0.2, 8.4);
+        targetCtx.moveTo(4.8, 8.2);
+        targetCtx.quadraticCurveTo(7.4, 10.2, 9.6, 8.4);
+        targetCtx.stroke();
+
+        targetCtx.strokeStyle = "rgba(93, 43, 5, 0.65)";
+        targetCtx.lineWidth = 1;
+        targetCtx.beginPath();
+        targetCtx.moveTo(9.5, 5.5);
+        targetCtx.lineTo(15.5, 4.2);
+        targetCtx.moveTo(9.5, 7.2);
+        targetCtx.lineTo(15.5, 8.2);
+        targetCtx.stroke();
+
+        // Kostüm 3: Sarı-Kırmızı Atkılı Taraftar Aslan (boyun atkısı)
+        if (skinId === "scarf") {
+          targetCtx.save();
+          targetCtx.beginPath();
+          targetCtx.arc(0, 14, 13, Math.PI * 1.1, Math.PI * 1.9);
+          targetCtx.lineWidth = 7.5;
+          targetCtx.strokeStyle = COLORS.red;
+          targetCtx.stroke();
+
+          targetCtx.strokeStyle = COLORS.yellow;
+          targetCtx.lineWidth = 7.5;
+          targetCtx.setLineDash([6, 6]);
+          targetCtx.stroke();
+          targetCtx.setLineDash([]);
+          targetCtx.restore();
+        }
+
+        // Kostüm 4: Taçlı Kral Aslan (Altın & Yakut Kral Tacı)
+        if (skinId === "king") {
+          targetCtx.save();
+          targetCtx.translate(1, -18);
+          const crownGrad = targetCtx.createLinearGradient(-11, -12, 11, 2);
+          crownGrad.addColorStop(0, "#FFF6B8");
+          crownGrad.addColorStop(0.5, COLORS.yellow);
+          crownGrad.addColorStop(1, "#C47D00");
+          targetCtx.fillStyle = crownGrad;
+          targetCtx.strokeStyle = "#7D4200";
+          targetCtx.lineWidth = 1.2;
+          targetCtx.beginPath();
+          targetCtx.moveTo(-11, 2);
+          targetCtx.lineTo(-13, -9);
+          targetCtx.lineTo(-5, -3);
+          targetCtx.lineTo(0, -13);
+          targetCtx.lineTo(5, -3);
+          targetCtx.lineTo(13, -9);
+          targetCtx.lineTo(11, 2);
+          targetCtx.closePath();
+          targetCtx.fill();
+          targetCtx.stroke();
+
+          // Yakut & inci mücevherler
+          targetCtx.fillStyle = COLORS.redBright;
+          targetCtx.beginPath();
+          targetCtx.arc(0, -3.5, 2.2, 0, Math.PI * 2);
+          targetCtx.fill();
+          targetCtx.fillStyle = "#FFFFFF";
+          [[-13, -9], [0, -13], [13, -9]].forEach(([jx, jy]) => {
+            targetCtx.beginPath();
+            targetCtx.arc(jx, jy, 1.7, 0, Math.PI * 2);
+            targetCtx.fill();
+          });
+          targetCtx.restore();
+        }
+
+        targetCtx.restore();
+      }
+
+      function drawLion() {
+        drawLionCharacter(ctx, selectedSkin, {
+          x: lion.x,
+          y: lion.y,
+          rotation: lion.rotation,
+          manePulse: lion.manePulse,
+          isGameOver: gameState === STATE.GAMEOVER,
+          hasFlame: flameTimer > 0,
+          hasRoar: roarTimer > 0,
+          hasFever: feverTimer > 0
+        });
+      }
+
+      // Boğaz Suyu (Hareketli, hafif dalgalı koyu lacivert su)
+      function drawBosphorusWater() {
+        const waterGrad = ctx.createLinearGradient(0, PLAYABLE_BOTTOM, 0, LOGICAL_H);
+        waterGrad.addColorStop(0, "#0E315E");
+        waterGrad.addColorStop(0.28, COLORS.waterMid);
+        waterGrad.addColorStop(1, COLORS.waterDeep);
+
+        ctx.fillStyle = waterGrad;
+        ctx.beginPath();
+        ctx.moveTo(0, LOGICAL_H);
+
+        for (let x = 0; x <= LOGICAL_W; x += 12) {
+          const wave = Math.sin(x * 0.045 + parallax.water * 0.05) * 4.5
+                     + Math.cos(x * 0.08 - elapsedTime * 2.4) * 2.2;
+          ctx.lineTo(x, PLAYABLE_BOTTOM + wave);
+        }
+        ctx.lineTo(LOGICAL_W, LOGICAL_H);
+        ctx.closePath();
+        ctx.fill();
+
+        // Dalga üstü altın/ay ışığı yansıma çizgisi
+        ctx.strokeStyle = COLORS.waterFoam;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        for (let x = 0; x <= LOGICAL_W; x += 12) {
+          const wave = Math.sin(x * 0.045 + parallax.water * 0.05) * 4.5
+                     + Math.cos(x * 0.08 - elapsedTime * 2.4) * 2.2;
+          if (x === 0) ctx.moveTo(x, PLAYABLE_BOTTOM + wave);
+          else ctx.lineTo(x, PLAYABLE_BOTTOM + wave);
+        }
+        ctx.stroke();
+
+        // Su içi hareketli yakamoz çizgileri
+        ctx.fillStyle = "rgba(255, 224, 128, 0.18)";
+        const shimmerCount = Math.ceil(LOGICAL_W / 60) + 1;
+        for (let i = 0; i < shimmerCount; i++) {
+          const rx = ((i * 75 - parallax.water * 0.9) % (LOGICAL_W + 60) + (LOGICAL_W + 60)) % (LOGICAL_W + 60) - 30;
+          const ry = PLAYABLE_BOTTOM + 16 + (i % 3) * 16;
+          ctx.fillRect(rx, ry, 24 + (i % 2) * 12, 2.2);
+        }
+      }
+
+      function drawParticlesAndEffects() {
+        // Kükreme şok dalgası halkaları
+        for (const sw of shockwaves) {
+          const alpha = clamp(sw.life / sw.maxLife, 0, 1);
+          ctx.save();
+          ctx.globalAlpha = alpha * 0.85;
+          ctx.strokeStyle = COLORS.yellowBright;
+          ctx.lineWidth = 4.5;
+          ctx.beginPath();
+          ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = COLORS.redBright;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(sw.x, sw.y, sw.r * 0.72, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Sönümlenen sarı-kırmızı kuyruk izi
+        for (const pt of particles) {
+          const alpha = clamp(pt.life / pt.maxLife, 0, 1);
+          ctx.globalAlpha = alpha * 0.85;
+          ctx.fillStyle = pt.color;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.radius * (0.4 + 0.6 * alpha), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        // Kupa konfetileri
+        for (const c of confetti) {
+          const alpha = clamp(c.life / 0.5, 0, 1);
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.translate(c.x, c.y);
+          ctx.rotate(c.rot);
+          ctx.fillStyle = c.color;
+          ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+          ctx.restore();
+        }
+
+        // Yüzen bonus puan yazıları
+        for (const ft of floatingTexts) {
+          const alpha = clamp(ft.life / ft.maxLife, 0, 1);
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.font = "900 16px 'Segoe UI', system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.strokeStyle = "#1A050D";
+          ctx.lineWidth = 4;
+          ctx.strokeText(ft.text, ft.x, ft.y);
+          ctx.fillStyle = ft.color;
+          ctx.fillText(ft.text, ft.x, ft.y);
+          ctx.restore();
+        }
+      }
+
+      // Otomod Canvas İçi Detay İşaretçileri
+      function drawCalloutTag(targetX, targetY, labelX, labelY, text, accentColor) {
+        ctx.save();
+        ctx.strokeStyle = accentColor;
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(targetX, targetY);
+        ctx.lineTo(labelX, labelY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = accentColor;
+        ctx.beginPath();
+        ctx.arc(targetX, targetY, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.font = "800 11px 'Segoe UI', system-ui, sans-serif";
+        const padX = 8;
+        const textW = ctx.measureText(text).width;
+        const boxW = textW + padX * 2;
+        const boxH = 22;
+        const bx = clamp(labelX - boxW / 2, 8, LOGICAL_W - boxW - 8);
+        const by = clamp(labelY - boxH / 2, 64, PLAYABLE_BOTTOM - 30);
+
+        ctx.fillStyle = "rgba(8, 15, 30, 0.86)";
+        drawRoundedRect(bx, by, boxW, boxH, 7);
+        ctx.fill();
+        ctx.strokeStyle = accentColor;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        ctx.fillStyle = "#FFF9E6";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(text, bx + boxW / 2, by + boxH / 2 + 0.5);
+        ctx.restore();
+      }
+
+      function drawAutoCallouts() {
+        // 1. Aslan ve partikül izi etiketi (üst sol)
+        drawCalloutTag(
+          lion.x,
+          lion.y - 22,
+          lion.x + 20,
+          Math.max(82, lion.y - 62),
+          flameTimer > 0 ? "🔥 Alev Modu Aktif!" : "🦁 Vektör Aslan & İz",
+          COLORS.yellow
+        );
+
+        // 2. Boss veya hareketli engel / bonus işaretçisi
+        if (bossState === "fighting" || bossState === "entering") {
+          drawCalloutTag(boss.x, boss.y - 26, boss.x - 36, Math.max(88, boss.y - 68), "🚁 Canlı Yayın Helikopteri", "#FF6B84");
+          return;
+        }
+
+        const visObs = movingObstacles.find((o) => !o.shattered && o.x > 60 && o.x < LOGICAL_W - 25);
+        if (visObs) {
+          const oLabel = visObs.type === "drone" ? "📡 Haber Dronu" : "🕊️ Boğaz Martıları";
+          const ly = visObs.y > 160 ? visObs.y - 44 : visObs.y + 44;
+          drawCalloutTag(visObs.x, visObs.y, visObs.x, ly, oLabel, "#FFB3C1");
+          return;
+        }
+
+        // 3. Ekrandaki sıradaki bonus objesini göster
+        const visBonus = bonuses.find((b) => !b.collected && b.x > 40 && b.x < LOGICAL_W - 25);
+        if (visBonus) {
+          const bLabel = visBonus.type === "ball"
+            ? "⚽ Top (+3 • %35 Kükreme)"
+            : (visBonus.type === "borek" ? "🥐 Börek (+2 • +1 🥐)" : "🏆 Kupa (+5 • Konfeti)");
+          const labelY = visBonus.y > 160 ? visBonus.y - 46 : visBonus.y + 46;
+          drawCalloutTag(visBonus.x, visBonus.y, visBonus.x, labelY, bLabel, "#FFE066");
+          return;
+        }
+
+        // 3. Bonus yoksa çakarlı sütunu veya arka plan silüetini göster
+        const strobePillar = pillars.find((p) => (p.hasStrobeTop || p.hasStrobeBottom) && p.x > 60 && p.x < LOGICAL_W - 35);
+        if (strobePillar) {
+          const sy = strobePillar.hasStrobeTop
+            ? (strobePillar.gapY - strobePillar.gap / 2 + 3)
+            : (strobePillar.gapY + strobePillar.gap / 2 - 3);
+          const ly = strobePillar.hasStrobeTop ? sy + 36 : sy - 36;
+          drawCalloutTag(strobePillar.x + strobePillar.width / 2, sy, strobePillar.x + 33, ly, "🚨 Bekçi Çakar Işığı", "#66B3FF");
+        } else {
+          drawCalloutTag(295, PLAYABLE_BOTTOM - 165, 290, PLAYABLE_BOTTOM - 210, "🌉 YSS Köprüsü & Boğaz", "#FF8FA3");
+        }
+      }
+
+      function render() {
+        ctx.save();
+
+        // Çarpma sarsıntısı
+        if (screenShake > 0) {
+          const sx = (Math.random() - 0.5) * screenShake;
+          const sy = (Math.random() - 0.5) * screenShake;
+          ctx.translate(sx, sy);
+        }
+
+        drawSkyAndMoon();
+        drawBelgradForest(mapWeights.z1);
+        drawSariyerSilhouette(mapWeights.z2);
+        drawRamsParkStadium(mapWeights.z3);
+        drawPillars();
+        drawMovingObstacles();
+        drawBonuses();
+        drawBossArena();
+        drawParticlesAndEffects();
+        drawLion();
+        drawBosphorusWater();
+
+        // Otomod açıkken ekrandaki öğeleri işaret eden canlı detay etiketleri
+        if (autoMode && gameState === STATE.PLAYING) {
+          drawAutoCallouts();
+        }
+
+        // Çarpma anlık parlama efekti
+        if (flashAlpha > 0) {
+          ctx.fillStyle = `rgba(255, 255, 255, ${flashAlpha})`;
+          ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+        }
+
+        ctx.restore();
+      }
+
+      /* =======================================================================
+         11. ANA OYUN DÖNGÜSÜ (requestAnimationFrame + deltaTime)
+         ======================================================================= */
+      let lastTime = performance.now();
+      function loop(now) {
+        // Sekme değişimlerinde devasa sıçramaları önlemek için dt en fazla 50ms
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+
+        update(dt);
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      /* =======================================================================
+         12. KONTROLLER VE ARAYÜZ OLAYLARI
+         ======================================================================= */
+      // Klavye kontrolleri (Space, Yukarı Ok, Shift ile Kükreme ve A ile Otomod)
+      window.addEventListener("keydown", (e) => {
+        if (isAnyModalOpen()) {
+          if (e.code === "Escape") {
+            closeCostumesModal();
+            closeHowToModal();
+          }
+          return;
+        }
+        if (e.code === "KeyA") {
+          e.preventDefault();
+          if (e.repeat) return;
+          setAutoMode(!autoMode);
+          return;
+        }
+        if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
+          e.preventDefault();
+          if (e.repeat) return;
+          activateRoar();
+          return;
+        }
+        if (e.code === "Space" || e.code === "ArrowUp") {
+          e.preventDefault();
+          if (e.repeat) return;
+          handleUserAction(true);
+        }
+      });
+
+      autoBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        setAutoMode(!autoMode);
+      });
+
+      autoStartBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        setAutoMode(true, true);
+      });
+
+      costumesBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openCostumesModal();
+      });
+
+      closeCostumesBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        closeCostumesModal();
+      });
+
+      costumesDoneBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        closeCostumesModal();
+      });
+
+      costumesOverlay.addEventListener("click", (e) => {
+        if (e.target === costumesOverlay) closeCostumesModal();
+      });
+
+      howToPlayBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openHowToModal();
+      });
+
+      closeHowToBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        closeHowToModal();
+      });
+
+      howToDoneBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        closeHowToModal();
+      });
+
+      howToPlayOverlay.addEventListener("click", (e) => {
+        if (e.target === howToPlayOverlay) closeHowToModal();
+      });
+
+      roarBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        activateRoar();
+      });
+
+      // Mobil dokunma (sayfa kaymasını engelleyen e.preventDefault + Çift Dokunuş ile Kükreme)
+      gameShell.addEventListener("touchstart", (e) => {
+        if (isAnyModalOpen()) return;
+        if (e.target.closest("button")) return;
+        e.preventDefault();
+        const now = performance.now();
+        if (gameState === STATE.PLAYING && !autoMode && roarCharge >= 100 && roarTimer <= 0 && now - lastTapTime < 310) {
+          lastTapTime = 0;
+          activateRoar();
+          return;
+        }
+        lastTapTime = now;
+        handleUserAction();
+      }, { passive: false });
+
+      // Masaüstü fare tıklaması (Sol tık zıpla, Sağ tık Kükreme)
+      gameShell.addEventListener("mousedown", (e) => {
+        if (isAnyModalOpen()) return;
+        if (e.target.closest("button")) return;
+        if (e.button === 2) {
+          e.preventDefault();
+          if (gameState === STATE.PLAYING && !autoMode) activateRoar();
+          return;
+        }
+        if (e.button !== 0) return;
+        handleUserAction();
+      });
+
+      gameShell.addEventListener("contextmenu", (e) => {
+        if (gameState === STATE.PLAYING) e.preventDefault();
+      });
+
+      muteBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        SoundEngine.toggleMute();
+      });
+
+      restartBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (performance.now() < gameOverLockUntil) return;
+        startGame();
+      });
+
+      homeBtnHud.addEventListener("click", (e) => {
+        e.stopPropagation();
+        goToHome();
+      });
+
+      gameOverHomeBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        goToHome();
+      });
+
+      let toastTimer = null;
+      function showCopyToast() {
+        copyToast.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          copyToast.classList.remove("show");
+        }, 2000);
+      }
+
+      copyBtn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        const rank = getRankForScore(score);
+        const shareText = `🦁 Sarıyer Firarisi'nde ${score} puan yaptım! Rütbem: ${rank} 🟡🔴`;
+
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(shareText);
+          } else {
+            throw new Error("Clipboard API yok");
+          }
+        } catch {
+          const ta = document.createElement("textarea");
+          ta.value = shareText;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          document.body.removeChild(ta);
+        }
+
+        const prevText = copyBtn.textContent;
+        copyBtn.textContent = "Kopyalandı!";
+        copyToast.textContent = "Kopyalandı!";
+        showCopyToast();
+        setTimeout(() => {
+          copyBtn.textContent = prevText;
+        }, 1800);
+      });
+
+      // İlk kareyi hazırla ve döngüyü başlat
+      resizeCanvas();
+      window.addEventListener("resize", resizeCanvas);
+      resetWorld();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
