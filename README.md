@@ -1,6 +1,6 @@
 # Kopernik Pizza: Recep'in Mesaisi 3D
 
-Link: https://salihpiraz.github.io/kopernik-pizza-3d/
+Link: https://salihpiraz.github.io/kopernikpizza/
 Hazırlayan: Salih
 
 ## Fikir
