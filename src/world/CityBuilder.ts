@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CityLandmarks } from './CityLandmarks';
 
 export interface AABB {
@@ -68,8 +69,14 @@ export class CityBuilder {
 
   private landmarks: CityLandmarks;
 
-  private streetLampBulbs: THREE.MeshStandardMaterial[] = [];
-  private streetLampLights: THREE.PointLight[] = [];
+  private streetLampBulbMat = new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
+    emissive: 0xfbbf24,
+    emissiveIntensity: 0.1,
+  });
+  private streetLampPositions: { x: number; z: number }[] = [];
+  private lampLightPool: THREE.PointLight[] = [];
+  private isNightMode = false;
   private shopSignMat!: THREE.MeshStandardMaterial;
   private ovenLight!: THREE.PointLight;
   private seaMesh!: THREE.Mesh;
@@ -110,6 +117,15 @@ export class CityBuilder {
     this.buildConstructionSites();
     this.buildProceduralCityInfill();
 
+    // Create a small pool of 3 PointLights for nearest street lamps at night
+    for (let i = 0; i < 3; i++) {
+      const pLight = new THREE.PointLight(0xffcf70, 0, 28, 1.8);
+      pLight.position.set(0, 5.2, 0);
+      this.lampLightPool.push(pLight);
+      this.group.add(pLight);
+    }
+
+    this.batchStaticMeshes();
     scene.add(this.group);
   }
 
@@ -1060,6 +1076,17 @@ export class CityBuilder {
   private buildStreetPolishAndLamps(): void {
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.5, roughness: 0.5 });
     const bollardMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6 });
+    const tlBoxMat = new THREE.MeshStandardMaterial({ color: 0x0f172a });
+    const tlRedMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.8 });
+    const tlGreenMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x22c55e, emissiveIntensity: 0.9 });
+
+    const poleGeo = new THREE.CylinderGeometry(0.14, 0.2, 5.8, 8);
+    const armGeo = new THREE.BoxGeometry(1.4, 0.14, 0.14);
+    const bulbGeo = new THREE.SphereGeometry(0.28, 8, 8);
+    const tlPostGeo = new THREE.CylinderGeometry(0.12, 0.15, 4.6, 8);
+    const tlBoxGeo = new THREE.BoxGeometry(0.55, 1.4, 0.45);
+    const tlBulbGeo = new THREE.SphereGeometry(0.14, 8, 8);
+    const bollardGeo = new THREE.CylinderGeometry(0.16, 0.18, 0.85, 8);
 
     // Street lamps along main cross-avenues
     for (let pos = -200; pos <= 200; pos += 50) {
@@ -1074,26 +1101,21 @@ export class CityBuilder {
         lamp.position.set(lx, 0, lz);
         lamp.rotation.y = rot;
 
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 5.8, 8), poleMat);
+        const pole = new THREE.Mesh(poleGeo, poleMat);
         pole.position.y = 2.9;
         pole.castShadow = true;
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.14, 0.14), poleMat);
+        const arm = new THREE.Mesh(armGeo, poleMat);
         arm.position.set(0.6, 5.7, 0);
 
-        const bulbMat = new THREE.MeshStandardMaterial({
-          color: 0xfef3c7,
-          emissive: 0xfbbf24,
-          emissiveIntensity: 0.1,
-        });
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), bulbMat);
+        const bulb = new THREE.Mesh(bulbGeo, this.streetLampBulbMat);
         bulb.position.set(1.2, 5.5, 0);
-        this.streetLampBulbs.push(bulbMat);
 
-        const pLight = new THREE.PointLight(0xffcf70, 0, 26, 1.8);
-        pLight.position.set(1.2, 5.2, 0);
-        this.streetLampLights.push(pLight);
+        this.streetLampPositions.push({
+          x: lx + Math.cos(rot) * 1.2,
+          z: lz - Math.sin(rot) * 1.2,
+        });
 
-        lamp.add(pole, arm, bulb, pLight);
+        lamp.add(pole, arm, bulb);
         this.group.add(lamp);
       });
     }
@@ -1104,22 +1126,13 @@ export class CityBuilder {
       for (const iz of intersections) {
         const tl = new THREE.Group();
         tl.position.set(ix + 9.5, 0, iz + 9.5);
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 4.6, 8), poleMat);
+        const post = new THREE.Mesh(tlPostGeo, poleMat);
         post.position.y = 2.3;
-        const box = new THREE.Mesh(
-          new THREE.BoxGeometry(0.55, 1.4, 0.45),
-          new THREE.MeshStandardMaterial({ color: 0x0f172a })
-        );
+        const box = new THREE.Mesh(tlBoxGeo, tlBoxMat);
         box.position.y = 4.2;
-        const red = new THREE.Mesh(
-          new THREE.SphereGeometry(0.14, 8, 8),
-          new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.8 })
-        );
+        const red = new THREE.Mesh(tlBulbGeo, tlRedMat);
         red.position.set(0, 4.55, 0.22);
-        const green = new THREE.Mesh(
-          new THREE.SphereGeometry(0.14, 8, 8),
-          new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x22c55e, emissiveIntensity: 0.9 })
-        );
+        const green = new THREE.Mesh(tlBulbGeo, tlGreenMat);
         green.position.set(0, 3.85, 0.22);
         tl.add(post, box, red, green);
         this.group.add(tl);
@@ -1130,7 +1143,7 @@ export class CityBuilder {
           [ix + 9.5, iz - 9.5],
           [ix - 9.5, iz + 9.5],
         ].forEach(([bx, bz]) => {
-          const bol = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.85, 8), bollardMat);
+          const bol = new THREE.Mesh(bollardGeo, bollardMat);
           bol.position.set(bx, 0.42, bz);
           this.group.add(bol);
         });
@@ -2164,15 +2177,139 @@ export class CityBuilder {
         w.rotation.x += spin;
       }
     }
+
+    // Position the 3 pooled PointLights on the nearest street lamps at night
+    if (this.isNightMode && this.streetLampPositions.length > 0) {
+      const px = playerPos.x;
+      const pz = playerPos.z;
+      let d0 = Infinity, d1 = Infinity, d2 = Infinity;
+      let i0 = 0, i1 = 0, i2 = 0;
+      for (let i = 0; i < this.streetLampPositions.length; i++) {
+        const lp = this.streetLampPositions[i];
+        const dx = lp.x - px;
+        const dz = lp.z - pz;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < d0) {
+          d2 = d1; i2 = i1;
+          d1 = d0; i1 = i0;
+          d0 = dSq; i0 = i;
+        } else if (dSq < d1) {
+          d2 = d1; i2 = i1;
+          d1 = dSq; i1 = i;
+        } else if (dSq < d2) {
+          d2 = dSq; i2 = i;
+        }
+      }
+      const nearest = [i0, i1, i2];
+      for (let k = 0; k < this.lampLightPool.length; k++) {
+        const lp = this.streetLampPositions[nearest[k]];
+        this.lampLightPool[k].position.set(lp.x, 5.2, lp.z);
+        this.lampLightPool[k].intensity = 14;
+      }
+    }
+  }
+
+  private batchStaticMeshes(): void {
+    this.seaMesh.userData.noBatch = true;
+    this.pickupRingGroup.userData.noBatch = true;
+    this.eatRingGroup.userData.noBatch = true;
+    this.landmarks.group.userData.noBatch = true;
+    for (const tv of this.trafficVehicles) tv.group.userData.noBatch = true;
+    for (const th of this.tespihHands) th.userData.noBatch = true;
+
+    this.group.updateMatrixWorld(true);
+
+    interface BatchBucket {
+      material: THREE.Material;
+      castShadow: boolean;
+      receiveShadow: boolean;
+      meshes: THREE.Mesh[];
+    }
+    const buckets = new Map<string, BatchBucket>();
+
+    const collect = (obj: THREE.Object3D): void => {
+      if (obj.userData?.noBatch) return;
+      if (obj instanceof THREE.Mesh) {
+        const mat = obj.material;
+        if (
+          !Array.isArray(mat) &&
+          mat !== this.radarBeacons?.red &&
+          mat !== this.radarBeacons?.blue &&
+          obj.geometry
+        ) {
+          const key = `${mat.uuid}|${obj.castShadow ? 1 : 0}|${obj.receiveShadow ? 1 : 0}`;
+          let bucket = buckets.get(key);
+          if (!bucket) {
+            bucket = {
+              material: mat,
+              castShadow: obj.castShadow,
+              receiveShadow: obj.receiveShadow,
+              meshes: [],
+            };
+            buckets.set(key, bucket);
+          }
+          bucket.meshes.push(obj);
+        }
+        return;
+      }
+      for (const child of obj.children) {
+        collect(child);
+      }
+    };
+
+    collect(this.group);
+
+    for (const bucket of buckets.values()) {
+      if (bucket.meshes.length < 2) continue;
+
+      const geoms: THREE.BufferGeometry[] = [];
+      let allHaveUv = true;
+      for (const m of bucket.meshes) {
+        if (!m.geometry.attributes.uv) {
+          allHaveUv = false;
+          break;
+        }
+      }
+
+      for (const m of bucket.meshes) {
+        const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+        g.applyMatrix4(m.matrixWorld);
+        if (!g.attributes.normal) g.computeVertexNormals();
+        if (!allHaveUv && g.attributes.uv) g.deleteAttribute('uv');
+        // Keep only position, normal, (and uv if allHaveUv) so attributes match
+        for (const attr of Object.keys(g.attributes)) {
+          if (attr !== 'position' && attr !== 'normal' && !(allHaveUv && attr === 'uv')) {
+            g.deleteAttribute(attr);
+          }
+        }
+        geoms.push(g);
+      }
+
+      const merged = mergeGeometries(geoms, false);
+      for (const g of geoms) g.dispose();
+      if (!merged) continue;
+
+      merged.computeBoundingSphere();
+      merged.computeBoundingBox();
+
+      const mergedMesh = new THREE.Mesh(merged, bucket.material);
+      mergedMesh.castShadow = bucket.castShadow;
+      mergedMesh.receiveShadow = bucket.receiveShadow;
+      this.group.add(mergedMesh);
+
+      for (const m of bucket.meshes) {
+        m.parent?.remove(m);
+        m.geometry.dispose();
+      }
+    }
   }
 
   public setNightMode(isNight: boolean): void {
+    this.isNightMode = isNight;
     this.shopSignMat.emissiveIntensity = isNight ? 1.25 : 0.5;
     this.ovenLight.intensity = isNight ? 16 : 10;
-    for (const b of this.streetLampBulbs) {
-      b.emissiveIntensity = isNight ? 1.6 : 0.1;
-    }
-    for (const l of this.streetLampLights) {
+    this.streetLampBulbMat.emissiveIntensity = isNight ? 1.6 : 0.1;
+    for (const l of this.lampLightPool) {
       l.intensity = isNight ? 14 : 0;
     }
   }

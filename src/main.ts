@@ -18,7 +18,10 @@ class Game {
     0.1,
     650
   );
-  private renderer = new THREE.WebGLRenderer({ antialias: true });
+  private renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    powerPreference: 'high-performance',
+  });
 
   private sunLight = new THREE.DirectionalLight(0xfff4e0, 2.45);
   private hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x365314, 0.72);
@@ -43,6 +46,9 @@ class Game {
   private camYaw = Math.PI;
   private camPitch = 0.34;
   private camLookAt = new THREE.Vector3();
+  private tmpDesiredPos = new THREE.Vector3();
+  private tmpDesiredLook = new THREE.Vector3();
+  private menuOrbitCenter = new THREE.Vector3(-18, 2.5, -18);
   private isGameStarted = false;
   private cinematicTimer = 0;
   private cameraShakeTimer = 0;
@@ -419,16 +425,34 @@ class Game {
 
   private applyQuality(): void {
     const q = this.qualities[this.qualityIndex];
+    const desiredShadowSize = q === 'Yüksek' ? 2048 : 1024;
+    if (this.sunLight.shadow.mapSize.x !== desiredShadowSize) {
+      this.sunLight.shadow.mapSize.set(desiredShadowSize, desiredShadowSize);
+      if (this.sunLight.shadow.map) {
+        this.sunLight.shadow.map.dispose();
+        this.sunLight.shadow.map = null;
+      }
+    }
+
     if (q === 'Düşük') {
       this.renderer.setPixelRatio(1);
       this.renderer.shadowMap.enabled = false;
+      this.sunLight.castShadow = false;
+      this.camera.far = 260;
     } else if (q === 'Normal') {
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.35));
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
       this.renderer.shadowMap.enabled = true;
+      this.renderer.shadowMap.type = THREE.PCFShadowMap;
+      this.sunLight.castShadow = true;
+      this.camera.far = 420;
     } else {
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       this.renderer.shadowMap.enabled = true;
+      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      this.sunLight.castShadow = true;
+      this.camera.far = 650;
     }
+    this.camera.updateProjectionMatrix();
     this.hud.setQualityBadge(q);
   }
 
@@ -708,7 +732,7 @@ class Game {
       // Slow cinematic orbit over Kopernik Pizza plaza & city
       const orbitAngle = elapsed * 0.14;
       const orbitRadius = 32;
-      const center = new THREE.Vector3(-18, 2.5, -18);
+      const center = this.menuOrbitCenter;
       this.camera.position.set(
         center.x + Math.cos(orbitAngle) * orbitRadius,
         14 + Math.sin(elapsed * 0.25) * 2.0,
@@ -744,21 +768,24 @@ class Game {
     const targetFov = this.recep.isRiding
       ? 60 + Math.min(14, Math.abs(this.scooter.speed) * 0.52)
       : 60;
-    this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, dt * 5);
-    this.camera.updateProjectionMatrix();
+    const nextFov = THREE.MathUtils.lerp(this.camera.fov, targetFov, dt * 5);
+    if (Math.abs(nextFov - this.camera.fov) > 0.01) {
+      this.camera.fov = nextFov;
+      this.camera.updateProjectionMatrix();
+    }
 
     const offsetX = Math.sin(yaw) * Math.cos(pitch) * dist;
     const offsetY = Math.sin(pitch) * dist + 1.6;
     const offsetZ = Math.cos(yaw) * Math.cos(pitch) * dist;
 
-    const desiredPos = new THREE.Vector3(
+    this.tmpDesiredPos.set(
       activePos.x + offsetX,
       activePos.y + offsetY,
       activePos.z + offsetZ
     );
-    this.camera.position.lerp(desiredPos, 1 - Math.exp(-8 * dt));
+    this.camera.position.lerp(this.tmpDesiredPos, 1 - Math.exp(-8 * dt));
 
-    const desiredLook = new THREE.Vector3(activePos.x, activePos.y + 1.5, activePos.z);
+    this.tmpDesiredLook.set(activePos.x, activePos.y + 1.5, activePos.z);
     if (this.cameraShakeTimer > 0) {
       this.cameraShakeTimer = Math.max(0, this.cameraShakeTimer - dt);
       const sx = (Math.random() - 0.5) * this.cameraShakeIntensity;
@@ -768,7 +795,7 @@ class Game {
       this.camera.position.y += sy;
       this.camera.position.z += sz;
     }
-    this.camLookAt.lerp(desiredLook, 1 - Math.exp(-10 * dt));
+    this.camLookAt.lerp(this.tmpDesiredLook, 1 - Math.exp(-10 * dt));
     this.camera.lookAt(this.camLookAt);
   }
 

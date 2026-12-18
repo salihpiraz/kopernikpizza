@@ -120,8 +120,44 @@ export class HUDManager {
     });
 
     this.bigMapCanvas.addEventListener('click', (e) => this.handleBigMapClick(e));
+    this.buildStaticMiniMapCache();
     this.renderPhoneOrders();
     this.renderSelfPizzaMenu();
+  }
+
+  private staticMiniMapCanvas: HTMLCanvasElement | null = null;
+  private readonly miniMapCacheHalf = 500;
+
+  private buildStaticMiniMapCache(): void {
+    const size = this.miniMapCacheHalf * 2;
+    const off = document.createElement('canvas');
+    off.width = size;
+    off.height = size;
+    const ctx = off.getContext('2d');
+    if (!ctx) return;
+
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, size, size);
+
+    ctx.translate(this.miniMapCacheHalf, this.miniMapCacheHalf);
+
+    // Sea strip (z > 300)
+    ctx.fillStyle = '#0369a1';
+    ctx.fillRect(-500, 300, 1000, 200);
+
+    // Roads
+    ctx.fillStyle = '#334155';
+    for (const r of this.city.roads) {
+      ctx.fillRect(r.x - r.width / 2, r.z - r.depth / 2, r.width, r.depth);
+    }
+
+    // Buildings
+    for (const b of this.city.buildings) {
+      ctx.fillStyle = b.isShop ? '#ff6b1a' : '#64748b';
+      ctx.fillRect(b.x - b.width / 2, b.z - b.depth / 2, b.width, b.depth);
+    }
+
+    this.staticMiniMapCanvas = off;
   }
 
   public setPhoneTab(tab: 'orders' | 'self'): void {
@@ -444,33 +480,15 @@ export class HUDManager {
     ctx.translate(half, half);
     ctx.rotate(playerYaw);
 
-    // Sea strip (z > 300)
-    ctx.fillStyle = '#0369a1';
-    ctx.fillRect(-600 * scale, (300 - playerPos.z) * scale, 1200 * scale, 300 * scale);
-
-    // Roads
-    ctx.fillStyle = '#334155';
-    for (const r of this.city.roads) {
-      const rx = (r.x - playerPos.x) * scale;
-      const rz = (r.z - playerPos.z) * scale;
-      ctx.fillRect(
-        rx - (r.width * scale) / 2,
-        rz - (r.depth * scale) / 2,
-        r.width * scale,
-        r.depth * scale
-      );
-    }
-
-    // Buildings
-    for (const b of this.city.buildings) {
-      const bx = (b.x - playerPos.x) * scale;
-      const bz = (b.z - playerPos.z) * scale;
-      ctx.fillStyle = b.isShop ? '#ff6b1a' : '#64748b';
-      ctx.fillRect(
-        bx - (b.width * scale) / 2,
-        bz - (b.depth * scale) / 2,
-        b.width * scale,
-        b.depth * scale
+    // Draw cached static city map (sea, roads, buildings) in one drawImage call
+    if (this.staticMiniMapCanvas) {
+      const fullSize = this.miniMapCacheHalf * 2 * scale;
+      ctx.drawImage(
+        this.staticMiniMapCanvas,
+        (-this.miniMapCacheHalf - playerPos.x) * scale,
+        (-this.miniMapCacheHalf - playerPos.z) * scale,
+        fullSize,
+        fullSize
       );
     }
 

@@ -61,19 +61,22 @@ export class CityLandmarks {
     const fallbackTex = new THREE.CanvasTexture(fallbackCanvas);
     fallbackTex.colorSpace = THREE.SRGBColorSpace;
 
-    const loader = new THREE.TextureLoader();
-    loader.load(
-      url,
-      (loaded) => {
-        loaded.colorSpace = THREE.SRGBColorSpace;
-        fallbackTex.image = loaded.image;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const ctx = fallbackCanvas.getContext('2d');
+      if (ctx) {
+        const w = fallbackCanvas.width;
+        const h = fallbackCanvas.height;
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = '#0f294a';
+        ctx.fillRect(0, 0, w, h);
+        const pad = Math.round(w * 0.06);
+        ctx.drawImage(img, pad, pad, w - pad * 2, h - pad * 2);
         fallbackTex.needsUpdate = true;
-      },
-      undefined,
-      () => {
-        // Keep Canvas fallback silently if PNG is not present
       }
-    );
+    };
+    img.src = url;
     return fallbackTex;
   }
 
@@ -384,12 +387,24 @@ export class CityLandmarks {
     station.add(signMesh);
 
     const logoTex = this.loadTextureWithFallback('./logos/polis-logo.png', this.createPoliceLogoCanvas());
-    const logoMat = new THREE.MeshStandardMaterial({ map: logoTex, roughness: 0.4 });
-    const facadeLogo = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.6, 0.25), logoMat);
-    facadeLogo.position.set(-8.8, 7.6, d / 2 + 0.25);
-    station.add(facadeLogo);
+    const logoMat = new THREE.MeshStandardMaterial({
+      map: logoTex,
+      emissiveMap: logoTex,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.22,
+      roughness: 0.4,
+    });
+    [-9.0, 9.0].forEach((lx) => {
+      const facadeLogo = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.6, 0.25), logoMat);
+      facadeLogo.position.set(lx, 7.6, d / 2 + 0.25);
+      station.add(facadeLogo);
+    });
 
-    const extBoard = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.2, 0.25), logoMat);
+    const interiorLogo = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.8, 0.12), logoMat);
+    interiorLogo.position.set(-1.0, 4.4, -d / 2 + 0.6);
+    station.add(interiorLogo);
+
+    const extBoard = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.4, 0.25), logoMat);
     extBoard.position.set(6.5, 2.4, d / 2 + 1.4);
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 2.4, 8), darkBlueMat);
     post.position.set(6.5, 1.2, d / 2 + 1.4);
